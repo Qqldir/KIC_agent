@@ -157,6 +157,36 @@ def nospace(s: str) -> str:
     return re.sub(r'\s+', '', s)
 
 
+# 항 번호 동그라미 ①~⑮ (U+2460~U+246E). 조문 본문을 항 단위로 자를 때 쓴다.
+HANG_MARKS = {chr(0x2460 + i): i + 1 for i in range(15)}
+HANG_SPLIT = re.compile(r'(?=[' + ''.join(HANG_MARKS) + r'])')
+
+
+def split_hang(text: str) -> list[tuple[int, str]]:
+    """조문 본문 -> [(항 번호, 항 본문)]. 항이 없으면 [(0, 전체)].
+
+    ① 앞에 오는 머리 부분(조문 제목과 본문 앞머리)은 항 0으로 둔다.
+    항 번호가 1부터 순서대로 올라가지 않으면(본문에 동그라미 숫자가 다른 뜻으로 쓰인 경우)
+    자르지 않고 통째로 돌려준다.
+    """
+    parts = [p for p in HANG_SPLIT.split(text) if p]
+    if len(parts) < 2:
+        return [(0, text)]
+    out, expected = [], 1
+    for i, part in enumerate(parts):
+        mark = part[0]
+        if mark not in HANG_MARKS:
+            if i == 0:
+                out.append((0, part))
+                continue
+            return [(0, text)]
+        if HANG_MARKS[mark] != expected:
+            return [(0, text)]
+        out.append((expected, part))
+        expected += 1
+    return out
+
+
 def parse(path, backend: str = 'pymupdf') -> dict:
     """규정 PDF 한 개 -> 조문 구조. revision_diff v2.4 `parse`와 같은 결과를 낸다."""
     lines = pdf_lines(path, backend)

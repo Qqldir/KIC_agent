@@ -24,6 +24,8 @@ BRIEFINGS = ANALYSIS / 'briefings'      # 일일 브리핑 (계획서 §4.12)
 # data/ 안에서 '규정 버전 PDF 폴더'가 아닌 것 (revision_diff v2.4의 EXCLUDE)
 NON_REG_DIRS = {'Board_minutes', 'law'}
 
+LAW_POOL = ROOT / 'config' / 'law_pool.json'   # 분야별 후보 법령 풀 + 법령명 어휘 (§4.6)
+
 # 규정 폴더 이름 → 규정명·분야. 분야는 의미 검색의 후보 법령 풀을 고르는 데 쓴다(계획서 §4.6).
 REGULATIONS: dict[str, dict[str, str]] = {
     'conflict_prevention_rule': {'name': '이해충돌 방지제도 운영세칙', 'field': '청렴'},
@@ -34,6 +36,30 @@ REGULATIONS: dict[str, dict[str, str]] = {
     'security_rule': {'name': '보안세칙', 'field': '보안'},
     'vacation_rule': {'name': '휴가세칙', 'field': '인사노무'},
     'work_assign_rule': {'name': '업무분장세칙', 'field': '지배구조'},
+}
+
+# KIC 내규 이름 → reg_id (받아 둔 PDF가 없으면 None).
+# 내규끼리의 인용(업무분장세칙 제1조 → 직제규정 제3조 제4항)을 가리는 데 쓴다. 이름은 원문 표기 그대로.
+# 법령에도 '규정'으로 끝나는 이름이 많아서(공무원보수규정·보안업무규정) 이 목록으로 구분한다.
+KIC_REG_NAMES: dict[str, str | None] = {
+    '이해충돌 방지제도 운영세칙': 'conflict_prevention_rule',
+    '위탁자산 평가세칙': 'entrusted_asset_valu_rule',
+    '임원보수규정': 'exec_pay_rule',
+    '내부통제기준': 'inner_control_stand',
+    '직제규정': 'organization_rule',
+    '보안세칙': 'security_rule',
+    '휴가세칙': 'vacation_rule',
+    '업무분장세칙': 'work_assign_rule',
+    # 원문에서 인용되지만 아직 PDF를 받지 않은 내규 (#003의 이사회 안건·본문 인용에서 확인)
+    '보수규정': None,
+    '인사규정': None,
+    '인사세칙': None,
+    '상벌세칙': None,
+    '취업규칙': None,
+    '윤리행동강령': None,
+    '퇴직금규정': None,
+    '복무규정': None,
+    '위탁자산 평가지침': None,
 }
 
 
