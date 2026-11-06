@@ -1,0 +1,64 @@
+"""경로·환경 변수·상수.
+
+목적: 저장소 안의 모든 모듈이 같은 경로와 같은 설정을 쓰게 한다.
+사용: `from kic_agent import config` 후 `config.DATA`, `config.env('MOLEG_API_KEY')`.
+입력: 저장소 루트의 `.env` (키=값, # 주석 허용). 없으면 환경 변수를 본다.
+출력: 없음 (경로 상수와 조회 함수만 제공)
+
+보안: `.env` 값(법제처 OC 키 등)은 돌려주기만 하고 화면·로그에 쓰지 않는다. CLAUDE.md '보안' 참고.
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / 'data'
+ANALYSIS = ROOT / 'analysis'
+LAW_DIR = DATA / 'law'                  # 법제처 법령 버전별 전문 (#004)
+DB_PATH = DATA / 'kic.db'               # SQLite 연결 DB (계획서 §3)
+LLM_CACHE = ANALYSIS / 'llm_cache'      # LLM 응답 디스크 캐시 (계획서 §6)
+BRIEFINGS = ANALYSIS / 'briefings'      # 일일 브리핑 (계획서 §4.12)
+
+# data/ 안에서 '규정 버전 PDF 폴더'가 아닌 것 (revision_diff v2.4의 EXCLUDE)
+NON_REG_DIRS = {'Board_minutes', 'law'}
+
+# 규정 폴더 이름 → 규정명·분야. 분야는 의미 검색의 후보 법령 풀을 고르는 데 쓴다(계획서 §4.6).
+REGULATIONS: dict[str, dict[str, str]] = {
+    'conflict_prevention_rule': {'name': '이해충돌 방지제도 운영세칙', 'field': '청렴'},
+    'entrusted_asset_valu_rule': {'name': '위탁자산 평가세칙', 'field': '자산운용'},
+    'exec_pay_rule': {'name': '임원보수규정', 'field': '인사노무'},
+    'inner_control_stand': {'name': '내부통제기준', 'field': '지배구조'},
+    'organization_rule': {'name': '직제규정', 'field': '지배구조'},
+    'security_rule': {'name': '보안세칙', 'field': '보안'},
+    'vacation_rule': {'name': '휴가세칙', 'field': '인사노무'},
+    'work_assign_rule': {'name': '업무분장세칙', 'field': '지배구조'},
+}
+
+
+@lru_cache(maxsize=1)
+def _env_file() -> dict[str, str]:
+    path = ROOT / '.env'
+    if not path.exists():
+        return {}
+    out = {}
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        k, v = line.split('=', 1)
+        out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+def env(name: str, default: str | None = None) -> str | None:
+    """`.env` 우선, 없으면 프로세스 환경 변수. 값은 로그에 쓰지 않는다."""
+    return _env_file().get(name) or os.environ.get(name) or default
+
+
+def require_env(name: str) -> str:
+    value = env(name)
+    if not value:
+        raise RuntimeError(f'{name} 가 .env 에도 환경 변수에도 없습니다.')
+    return value

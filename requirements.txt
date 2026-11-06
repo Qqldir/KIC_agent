@@ -1,0 +1,14 @@
+# KIC 규정 개정 영향 분석 에이전트 — 의존성 (계획서 §2: 최소로 유지)
+# Python 3.10+ (개발은 3.12.4)
+
+# KIC 내규 PDF 읽기. 글자 좌표로 줄을 조립한다 (kic_agent/parse/regulation_pdf.py, #010).
+# poppler `pdftotext -bbox-layout` 백엔드도 남아 있지만 Windows에는 poppler가 없다.
+pymupdf>=1.24
+
+# 키워드 검색 (계획서 §4.6 BM25). 임베딩·LLM 공급자는 아직 미정 — 사용자가 고른다.
+rank-bm25>=0.2.2
+
+# 테스트
+pytest>=8.0
+
+# 그 외는 표준 라이브러리만 쓴다 (sqlite3, urllib, difflib, csv, json, re).
