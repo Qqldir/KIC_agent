@@ -1,0 +1,11 @@
+﻿variant,queries,recall@1,recall@5,recall@10,recall@20,MRR,median_rank,missed
+bm25-kiwi,8,1.0,1.0,1.0,1.0,1.0,1,
+bm25-kiwi-norm,8,1.0,1.0,1.0,1.0,1.0,1,
+rrf(bm25-kiwi-norm+tfidf-char3-norm),8,1.0,1.0,1.0,1.0,1.0,1,
+tfidf-char3-norm,8,0.875,1.0,1.0,1.0,0.938,1,
+rrf(bm25-kiwi-norm+tfidf-char3-norm+norm-elements),8,0.875,1.0,1.0,1.0,0.917,1,
+bm25-char3,8,0.75,1.0,1.0,1.0,0.875,1,
+bm25-char3-norm,8,0.75,1.0,1.0,1.0,0.875,1,
+rrf(bm25-kiwi-norm+norm-elements),8,0.75,0.75,0.875,1.0,0.773,1,
+bm25-space-norm,8,0.5,0.75,0.75,0.75,0.598,2,"G3-15,G3-16"
+norm-elements,8,0.25,0.25,0.25,0.25,0.274,22,"G3-14,G3-15,G3-16,G3-18,G4-14,G4-15"

@@ -176,7 +176,30 @@ def load_manual_links(conn: sqlite3.Connection) -> int:
     return n
 
 
-def build_all(conn: sqlite3.Connection) -> dict:
+def load_semantic_links(conn: sqlite3.Connection, topk: int = 5) -> int:
+    """의미 검색으로 연결 후보를 만든다 (B13, 계획서 §4.6-6).
+
+    명시적 인용이 못 잡는 준용·문구 차용 연결이 대상이다. 관계 유형을 'none'으로 본 후보는
+    버린다 — 안 버리면 조문마다 상위 5개가 그대로 쌓여 연결 DB가 쓰레기로 찬다.
+    status='candidate' 로 넣는다. 사람 확정 전에는 후보다(계획서 §4.4 경로 ③).
+    """
+    from ..link import semantic
+    n = 0
+    for reg_id in sorted(config.REGULATIONS):
+        for c in semantic.propose_links(reg_id, topk=topk):
+            if db.add_link(conn, reg_id=c.reg_id, article_key=c.article_key, hang=0,
+                           law_id=c.law_id, law_name=c.law_name, jo=c.jo,
+                           jo_branch=c.jo_branch, hang_law=c.hang_law,
+                           target_kind='law', relation_type=c.relation_type,
+                           method='semantic', status='candidate',
+                           evidence_reg=c.evidence_reg, evidence_law=c.evidence_law,
+                           confidence=c.confidence, note=c.rationale):
+                n += 1
+    conn.commit()
+    return n
+
+
+def build_all(conn: sqlite3.Connection, semantic_links: bool = True) -> dict:
     db.init_schema(conn)
     db.load_regulations(conn)
     report = {
@@ -186,6 +209,8 @@ def build_all(conn: sqlite3.Connection) -> dict:
         'links(explicit)': load_explicit_links(conn),
         'links(manual)': load_manual_links(conn),
     }
+    if semantic_links:
+        report['links(semantic)'] = load_semantic_links(conn)
     return report
 
 
@@ -194,7 +219,7 @@ if __name__ == '__main__':
         config.DB_PATH.unlink()
         print(f'지웠다: {config.DB_PATH}')
     with db.connect() as c:
-        for step, n in build_all(c).items():
+        for step, n in build_all(c, semantic_links='--no-semantic' not in sys.argv).items():
             print(f'  {step:18s} {n}')
         print(f'\n{config.DB_PATH}')
         for table, n in db.counts(c).items():
