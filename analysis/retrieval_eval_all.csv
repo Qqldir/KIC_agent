@@ -1,11 +1,7 @@
 ﻿variant,queries,recall@1,recall@5,recall@10,recall@20,MRR,median_rank,missed,항recall@5,항MRR
-bm25-char3,8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
 bm25-char3-norm,8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
-bm25-kiwi,8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
 bm25-kiwi-norm,8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
-tfidf-char3-norm,8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
-rrf(bm25-kiwi-norm+tfidf-char3-norm),8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
-rrf(bm25-kiwi-norm+tfidf-char3-norm+norm-elements),8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
-rrf(bm25-kiwi-norm+norm-elements),8,0.375,1.0,1.0,1.0,0.567,3,,1.0,1.0
-bm25-space-norm,8,0.625,0.625,0.625,0.75,0.634,1,"G3-15,G3-16",1.0,1.0
-norm-elements,8,0.25,0.25,0.25,0.25,0.251,725,"G3-14,G3-15,G3-16,G3-18,G4-14,G4-15",0.667,0.501
+embed-multilingual-e5-base,8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
+rrf(bm25-kiwi-norm+embed-ko-sroberta-multitask),8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
+rrf(bm25-kiwi-norm+embed-multilingual-e5-base),8,1.0,1.0,1.0,1.0,1.0,1,,1.0,1.0
+embed-ko-sroberta-multitask,8,0.75,1.0,1.0,1.0,0.854,1,,1.0,1.0

@@ -22,11 +22,15 @@ from dataclasses import dataclass, field
 
 from . import config
 
-# 공급자별 환경 변수 이름과 기본 모델
+# 공급자별 환경 변수 이름과 기본 모델.
+# key=None 인 공급자는 키가 필요 없다(이 PC에서 모델을 직접 돌린다).
 PROVIDERS = {
     'anthropic': {'key': 'ANTHROPIC_API_KEY', 'default': 'claude-sonnet-5'},
     'openai': {'key': 'OPENAI_API_KEY', 'default': 'gpt-4.1-mini'},
     'google': {'key': 'GOOGLE_API_KEY', 'default': 'gemini-2.5-flash'},
+    # transformers 로 이 PC에서 돌리는 모델. API 키·비용이 없고 데모 서버에서도 같이 돈다.
+    # 이 PC는 CPU 전용 + RAM 8GB라 1.5B급까지만 현실적이다(#015).
+    'local': {'key': None, 'default': 'Qwen/Qwen2.5-1.5B-Instruct'},
 }
 
 
@@ -41,12 +45,14 @@ def parse_spec(spec: str) -> tuple[str, str]:
 
 def available(spec: str) -> bool:
     provider, _ = parse_spec(spec)
-    return bool(config.env(PROVIDERS[provider]['key']))
+    key = PROVIDERS[provider]['key']
+    return True if key is None else bool(config.env(key))
 
 
 def configured_specs() -> list[str]:
-    """키가 있어서 실제로 부를 수 있는 공급자 목록."""
-    return [p for p in PROVIDERS if config.env(PROVIDERS[p]['key'])]
+    """실제로 부를 수 있는 공급자 목록 (키가 있거나, 키가 필요 없는 로컬)."""
+    return [p for p, info in PROVIDERS.items()
+            if info['key'] is None or config.env(info['key'])]
 
 
 @dataclass
@@ -127,6 +133,32 @@ class Client:
                       {'role': 'user', 'content': user}])
         return r.choices[0].message.content, {
             'input': r.usage.prompt_tokens, 'output': r.usage.completion_tokens}
+
+    def _call_local(self, system, user):
+        """transformers 로 이 PC에서 생성. 모델은 한 번만 올려 두고 재사용한다.
+
+        RAM 8GB·CPU 전용이라 bfloat16 + low_cpu_mem_usage 로 올린다. 1.5B 모델이 ~3GB다.
+        그래도 한 번 생성에 수십 초가 걸리므로, 디스크 캐시(complete)가 특히 중요하다.
+        """
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        cache = globals().setdefault('_LOCAL_MODELS', {})
+        if self.model not in cache:
+            tokenizer = AutoTokenizer.from_pretrained(self.model)
+            model = AutoModelForCausalLM.from_pretrained(
+                self.model, dtype=torch.bfloat16, low_cpu_mem_usage=True).eval()
+            cache[self.model] = (tokenizer, model)
+        tokenizer, model = cache[self.model]
+        text = tokenizer.apply_chat_template(
+            [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
+            tokenize=False, add_generation_prompt=True)
+        enc = tokenizer([text], return_tensors='pt')
+        with torch.no_grad():
+            out = model.generate(**enc, max_new_tokens=self.max_tokens, do_sample=False,
+                                 pad_token_id=tokenizer.eos_token_id)
+        generated = out[0][enc['input_ids'].shape[1]:]
+        answer = tokenizer.decode(generated, skip_special_tokens=True)
+        return answer, {'input': int(enc['input_ids'].shape[1]), 'output': int(len(generated))}
 
     def _call_google(self, system, user):
         from google import genai

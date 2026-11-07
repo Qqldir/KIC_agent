@@ -17,3 +17,6 @@ data/kic.db
 *.db-journal
 *.db-wal
 *.db-shm
+
+# HuggingFace 모델 캐시 (수 GB). 재현은 모델 이름으로 다시 내려받는다.
+.cache/
