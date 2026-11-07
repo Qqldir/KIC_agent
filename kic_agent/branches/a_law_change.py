@@ -141,6 +141,41 @@ def analyze(conn: sqlite3.Connection, change: LawChange, as_of: str) -> list[Fin
         finding = _judge(conn, change, touched, link, as_of)
         if finding:
             out.append(finding)
+    out += _indirect(conn, change, as_of, {(f.reg_id, f.article_key) for f in out})
+    return out
+
+
+def _indirect(conn, change: LawChange, as_of: str, already: set) -> list[Finding]:
+    """위임 사슬을 거쳐 간접으로 영향받는 KIC 조문 (계획서 §4.4 경로 ②, #018).
+
+    바뀐 것이 **하위 법령**이고 KIC 내규는 그 **모법 조문**만 인용한 경우를 잡는다.
+    예: 위탁자산 평가세칙 제8조은 한국투자공사법 제12조를 인용하는데, 그 조문이 위임한
+        시행령 제4·5·8조에는 직접 연결이 없다. 시행령만 바뀌면 직접 연결로는 안 잡힌다.
+    직접 인용이 아니므로 판정은 `needs_review` 로만 낸다 — 경로가 맞는지 사람이 봐야 한다.
+    """
+    from ..link import delegation
+    out: list[Finding] = []
+    seen: set[tuple] = set()
+    for unit in change.units:
+        if unit.tidy_only:
+            continue
+        for hit in delegation.affected_kic(conn, change.law_id, unit.key[0]):
+            key = (hit['reg_id'], hit['article_key'])
+            if key in already or key in seen:
+                continue
+            seen.add(key)
+            out.append(Finding(
+                branch='A', reg_id=hit['reg_id'], article_key=hit['article_key'],
+                hang=hit['hang'] or 0, verdict='needs_review',
+                relation_type=hit['relation_type'], law_name=change.law_name,
+                law_unit=unit.label, confidence=0.4, link_method='delegation',
+                due_date=_iso(change.effective),
+                evidence_law=[unit.new.text] if unit.new else [],
+                rationale=(f'{change.law_name} {unit.label}가 바뀌었다. KIC '
+                           f'{hit["article_key"]}는 이 조문을 직접 인용하지 않지만, '
+                           f'위임 사슬로 {hit["hops"]}홉 떨어져 닿는다 '
+                           f'({hit["path"]} → {hit["via_law"]} 제{hit["via_jo"]}조를 인용). '
+                           f'경로가 맞는지 사람이 확인해야 한다.')))
     return out
 
 

@@ -124,6 +124,34 @@ def get_body(mst: str, effective: str, day: str | None = None,
     return data
 
 
+DELEG_DIR = config.LAW_DIR / 'delegated'
+
+
+def delegated(mst: str, law_id: str | None = None, use_cache: bool = True) -> dict | None:
+    """위임·인용 조문 정보 (`target=lsDelegated`). 디스크 캐시.
+
+    법제처가 조문별 인용을 `조항호목`까지 구조화해 준다(#009). 응답 구조:
+      `lsDelegated.법령.위임조문정보[] = {조정보: {조문번호, 조문제목},
+                                        위임정보: {위임구분, 위임법령제목, 위임법령일련번호,
+                                                  위임법령조문정보|위임규정조문정보: [...]}}`
+    `조정보`·`조항호목`이 **출처**(조회한 법령의 조문), `위임법령조문번호`가 **대상**이다.
+    """
+    DELEG_DIR.mkdir(parents=True, exist_ok=True)
+    path = DELEG_DIR / f'{mst}.json'
+    if use_cache and path.exists() and path.stat().st_size > 200:
+        return json.loads(path.read_text(encoding='utf-8'))
+    params = dict(target='lsDelegated', type='JSON', MST=mst)
+    if law_id:
+        params['ID'] = law_id
+    text = call('lawService.do', **params)
+    try:
+        data = json.loads(text)
+    except Exception:
+        return None
+    path.write_text(scrub(text), encoding='utf-8')
+    return data
+
+
 def _norm(s: str) -> str:
     return re.sub(r'\s+', '', s or '')
 

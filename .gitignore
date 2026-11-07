@@ -20,3 +20,6 @@ data/kic.db
 
 # HuggingFace 모델 캐시 (수 GB). 재현은 모델 이름으로 다시 내려받는다.
 .cache/
+
+# 법제처 위임·인용 응답 캐시 (법령당 1개, 수십 MB). 재현은 API 재호출.
+data/law/delegated/

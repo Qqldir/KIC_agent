@@ -102,6 +102,33 @@ CREATE TABLE IF NOT EXISTS law_annexes (
     PRIMARY KEY (law_id, mst, no, branch)
 );
 
+-- 법령 조문 사이의 간선 (위임 사슬·인용 그래프). 계획서 §4.4 경로 ②.
+-- 법제처 `lsDelegated` 가 조문별 인용을 `조항호목`까지 구조화해 준다(#009) — 우리가 뽑지 않는다.
+-- 출처(src)는 조회한 법령의 조문, 대상(dst)은 그 조문이 인용·위임한 곳이다.
+CREATE TABLE IF NOT EXISTS law_edges (
+    edge_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    src_law_id  TEXT NOT NULL,
+    src_jo      INTEGER NOT NULL,
+    src_hang    INTEGER,              -- 조항호목에서 읽은 항 (없으면 NULL)
+    src_ho      INTEGER,
+    kind        TEXT NOT NULL,        -- 인용법령 | 시행령 | 시행규칙 | 위임규정 | 자기인용
+    dst_kind    TEXT NOT NULL,        -- law | regulation (정관·내부규정)
+    dst_name    TEXT NOT NULL,
+    dst_law_id  TEXT,                 -- 못 찾으면 NULL (받아 두지 않은 법령)
+    dst_mst     TEXT,
+    dst_jo      INTEGER,              -- 0/NULL = 법 전체 인용
+    dst_jo_title TEXT,
+    line_text   TEXT,                 -- 인용이 들어 있는 원문 줄 (근거)
+    link_text   TEXT,
+    fetched_on  TEXT DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_law_edges_uniq ON law_edges(
+    src_law_id, src_jo, coalesce(src_hang, -1), coalesce(src_ho, -1),
+    kind, dst_name, coalesce(dst_jo, -1), coalesce(link_text, ''));
+CREATE INDEX IF NOT EXISTS idx_law_edges_dst ON law_edges(dst_law_id, dst_jo);
+CREATE INDEX IF NOT EXISTS idx_law_edges_src ON law_edges(src_law_id, src_jo);
+
 -- ───────── 연결 DB (Memory) ─────────
 CREATE TABLE IF NOT EXISTS links (
     link_id       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -219,7 +246,8 @@ def add_link(conn: sqlite3.Connection, **row) -> int | None:
 
 def counts(conn: sqlite3.Connection) -> dict[str, int]:
     tables = ('regulations', 'reg_versions', 'reg_units', 'laws', 'law_versions',
-              'law_units', 'law_annexes', 'links', 'change_events', 'findings', 'decisions')
+              'law_units', 'law_annexes', 'law_edges', 'links', 'change_events',
+              'findings', 'decisions')
     return {t: conn.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in tables}
 
 

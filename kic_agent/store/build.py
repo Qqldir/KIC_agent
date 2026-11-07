@@ -12,6 +12,8 @@
   3 law_versions / law_units / law_annexes       법제처 본문, 조·항·호 단위
   4 links (method=explicit)                      명시적 인용 (모든 내규 버전에서)
   5 links (method=manual)                        backtest_seed.csv 의 사람 확정 연결
+  6 links (method=semantic)                      의미 검색 후보 (B13)
+  7 law_edges (--edges)                          위임 사슬 간선 (법제처 API 필요)
 """
 from __future__ import annotations
 
@@ -199,7 +201,14 @@ def load_semantic_links(conn: sqlite3.Connection, topk: int = 5) -> int:
     return n
 
 
-def build_all(conn: sqlite3.Connection, semantic_links: bool = True) -> dict:
+def load_delegation_edges(conn: sqlite3.Connection) -> int:
+    """위임 사슬 간선 적재 (계획서 §4.4 경로 ②). 법령 하나당 API 1회 — 네트워크가 필요하다."""
+    from ..link import delegation
+    return delegation.load_edges(conn, verbose=False)
+
+
+def build_all(conn: sqlite3.Connection, semantic_links: bool = True,
+              delegation_edges: bool = False) -> dict:
     db.init_schema(conn)
     db.load_regulations(conn)
     report = {
@@ -211,6 +220,8 @@ def build_all(conn: sqlite3.Connection, semantic_links: bool = True) -> dict:
     }
     if semantic_links:
         report['links(semantic)'] = load_semantic_links(conn)
+    if delegation_edges:
+        report['law_edges'] = load_delegation_edges(conn)
     return report
 
 
@@ -219,7 +230,8 @@ if __name__ == '__main__':
         config.DB_PATH.unlink()
         print(f'지웠다: {config.DB_PATH}')
     with db.connect() as c:
-        for step, n in build_all(c, semantic_links='--no-semantic' not in sys.argv).items():
+        for step, n in build_all(c, semantic_links='--no-semantic' not in sys.argv,
+                                 delegation_edges='--edges' in sys.argv).items():
             print(f'  {step:18s} {n}')
         print(f'\n{config.DB_PATH}')
         for table, n in db.counts(c).items():
