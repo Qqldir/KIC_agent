@@ -80,13 +80,23 @@ def law_corpus(law_names: tuple[str, ...], as_of: str = '') -> tuple[Unit, ...]:
     return tuple(out)
 
 
-def reg_units(reg_id: str, version: str | None = None) -> list[Unit]:
-    """내규 한 버전의 조문 -> Unit 목록. version 은 'YYYY-MM'. 없으면 최신판."""
+def reg_units(reg_id: str, version: str | None = None, strict: bool = False) -> list[Unit]:
+    """내규 한 버전의 조문 -> Unit 목록. version 은 'YYYY-MM'. 없으면 최신판.
+
+    `strict=True` 면 그 시점에 버전이 없으면 **빈 목록**을 돌려준다. 재생에 필수다 —
+    느슨하게 두면 2021-05-18 재생에서 2022-05에 제정된 이해충돌 세칙이 후보에 섞여
+    '그때 없던 내규'를 찾아낸 것처럼 보였다(#016 재생 누수).
+    """
     pdfs = sorted((version_date(p.name), p) for p in (config.DATA / reg_id).glob('*.pdf')
                   if version_date(p.name))
     if not pdfs:
         return []
-    pick = next((p for v, p in reversed(pdfs) if version is None or v <= version), pdfs[0][1])
+    available = [p for v, p in pdfs if version is None or v <= version]
+    if not available:
+        if strict:
+            return []
+        available = [pdfs[0][1]]
+    pick = available[-1]
     ver = version_date(pick.name)
     parsed = parse(pick)
     out = []
@@ -402,3 +412,10 @@ def propose_links(reg_id: str, version: str | None = None, topk: int = 5,
 def _article_order(key: str) -> tuple[int, int]:
     m = re.match(r'제(\d+)조(?:의(\d+))?', key)
     return (int(m.group(1)), int(m.group(2) or 0)) if m else (9999, 0)
+
+
+@lru_cache(maxsize=1)
+def vocabulary_names() -> tuple[str, ...]:
+    """연결 DB 어휘의 법령명들. 갈래 C의 '인용 그래프' 점수에 쓴다."""
+    from .explicit import vocabulary
+    return tuple(vocabulary()['laws'])

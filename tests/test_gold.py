@@ -163,13 +163,76 @@ def test_g6_other_ho_changed_is_no_impact():
     assert '제6호는 그대로' in reason and '제3호' in reason
 
 
-@pytest.mark.xfail(reason='갈래 C(B14) 구현 전', strict=True)
+NEW_LAW_DAY = '2021-05-18'
+
+
+@pytest.mark.skipif(not (config.LAW_DIR / 'new' / NEW_LAW_DAY / 'list.json').exists(),
+                    reason=f'python -m kic_agent.sources.law_api {NEW_LAW_DAY} 먼저')
 def test_g4_new_law_replay():
-    """G4: 2021-05-18 공포분 78건에서 이해충돌방지법만 1단계를 통과하고,
-    2단계가 법 제21·22조를 new_article_needed 로 낸다 (§4.10 완료 기준)."""
-    from kic_agent.pipeline import run_day
-    found = run_day('2021-05-18')
-    assert any(f.verdict == 'new_article_needed' for f in found)
+    """G4 (§4.10 완료 기준): 2021-05-18 공포분에서 이해충돌방지법이 1단계를 통과하고,
+    2단계가 법 제21·22조를 new_article_needed 로 낸다. 무관한 법령은 1단계에서 탈락한다."""
+    from kic_agent.branches import c_new_law
+    results, findings = c_new_law.run_day(NEW_LAW_DAY, verbose=False)
+
+    # 1단계: 이해충돌방지법 통과, 그날 공포분의 대부분은 탈락
+    conflict = next(r for r in results if r.law_name == '공직자의 이해충돌 방지법')
+    assert conflict.passed, conflict.line()
+    passed = [r for r in results if r.passed]
+    assert len(passed) <= 6, [r.law_name for r in passed]
+    for name in ('항공안전법', '점자법', '체육시설의 설치ㆍ이용에 관한 법률', '근로기준법'):
+        other = next((r for r in results if r.law_name == name), None)
+        if other:
+            assert not other.passed, other.line()
+
+    # 2단계: 법 제21·22조가 '내규 신설 필요'에 들어 있다
+    need = [f for f in findings
+            if f.verdict == 'new_article_needed' and '이해충돌' in f.law_name]
+    assert need, findings
+    draft = need[0].draft_text
+    assert '제21조' in draft and '제22조' in draft, draft
+
+
+@pytest.mark.skipif(not (config.LAW_DIR / 'new' / NEW_LAW_DAY / 'list.json').exists(),
+                    reason='갈래 C 입력 없음')
+def test_c_replay_has_no_future_leak():
+    """재생 누수 금지: 2021-05-18 시점 KIC 조문 풀에 2022-05 제정 이해충돌 세칙이 없어야 한다.
+
+    느슨하게 두면 '그때 없던 내규'를 답으로 써서 '내규 신설 필요'를 못 낸다(#016).
+    """
+    from kic_agent.branches.c_new_law import kic_pool
+    sources = {u.source for u in kic_pool(NEW_LAW_DAY)}
+    assert 'conflict_prevention_rule' not in sources, sources
+    assert 'vacation_rule' in sources, sources
+
+
+@pytest.mark.skipif(not (config.LAW_DIR / 'new' / NEW_LAW_DAY / 'list.json').exists(),
+                    reason='갈래 C 입력 없음')
+def test_c_routes_known_law_to_branch_a():
+    """이미 연결 DB에 있는 법령은 갈래 C가 아니라 갈래 A가 맡는다."""
+    from kic_agent.branches.c_new_law import known_law_ids
+    known = known_law_ids(NEW_LAW_DAY)
+    assert '010817' in known, '자본시장법 시행령(내부통제기준 제20조가 인용)이 known 이어야'
+    assert '014082' not in known, '이해충돌방지법은 2021-05-18 시점에 아직 모르는 법이어야'
+
+
+def test_duty_units_skips_definitions():
+    """정의 조항을 '기관 의무'로 세지 않는다 (#016: 항공안전법 16개·근로기준법 91개 오탐)."""
+    from kic_agent.branches import c_new_law
+    from kic_agent.parse import law_json
+    from pathlib import Path as _P
+    folder = config.LAW_DIR / 'new' / NEW_LAW_DAY
+    listing = folder / 'list.json'
+    if not listing.exists():
+        pytest.skip('갈래 C 입력 없음')
+    import json as _json
+    rows = _json.loads(listing.read_text(encoding='utf-8'))
+    row = next((r for r in rows if r.get('법령명한글') == '항공안전법'), None)
+    if row is None:
+        pytest.skip('항공안전법 없음')
+    path = _P(folder / f'{row["법령일련번호"]}_{row["시행일자"]}.json')
+    duties = c_new_law.duty_units(law_json.load(path))
+    assert len(duties) <= 3, [u.label for u in duties]
+    assert all('말한다' not in u.body for u in duties)
 
 
 @pytestmark_db
