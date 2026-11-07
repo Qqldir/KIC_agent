@@ -76,14 +76,30 @@ CREATE TABLE IF NOT EXISTS law_units (
     jo           INTEGER NOT NULL,      -- 조문번호
     jo_branch    INTEGER NOT NULL DEFAULT 0,   -- 조문가지번호 (제11조의2 -> 2)
     hang         INTEGER NOT NULL DEFAULT 0,
+    ho           INTEGER NOT NULL DEFAULT 0,   -- 호. 0 = 호 앞의 항 본문
+    jo_title     TEXT,
     text         TEXT NOT NULL,
     amend_tags   TEXT,                  -- '<개정 2024.7.2>' 등 표시 원문
     jo_key       TEXT,                  -- 법제처 조문키
     moved_from   TEXT,                  -- 조문이동이전
     moved_to     TEXT,                  -- 조문이동이후
     changed_flag TEXT,                  -- 조문변경여부
-    PRIMARY KEY (law_id, mst, jo, jo_branch, hang),
+    unit_eff     TEXT,                  -- 조문시행일자
+    PRIMARY KEY (law_id, mst, jo, jo_branch, hang, ho),
     FOREIGN KEY (law_id, mst) REFERENCES law_versions(law_id, mst)
+);
+
+-- 별표는 조문과 번호 체계가 달라 따로 둔다. G7(임원보수규정 별표1 <- 공무원보수규정 별표 32)에 쓴다.
+CREATE TABLE IF NOT EXISTS law_annexes (
+    law_id    TEXT NOT NULL,
+    mst       TEXT NOT NULL,
+    no        TEXT NOT NULL,            -- 별표번호 ('0032')
+    branch    TEXT NOT NULL DEFAULT '', -- 별표가지번호
+    kind      TEXT,                     -- 별표구분 (별표/서식 등)
+    title     TEXT,
+    text      TEXT,                     -- 표는 셀 단위 중첩 리스트가 JSON 문자열로
+    unit_eff  TEXT,
+    PRIMARY KEY (law_id, mst, no, branch)
 );
 
 -- ───────── 연결 DB (Memory) ─────────
@@ -199,7 +215,7 @@ def add_link(conn: sqlite3.Connection, **row) -> int | None:
 
 def counts(conn: sqlite3.Connection) -> dict[str, int]:
     tables = ('regulations', 'reg_versions', 'reg_units', 'laws', 'law_versions',
-              'law_units', 'links', 'change_events', 'findings', 'decisions')
+              'law_units', 'law_annexes', 'links', 'change_events', 'findings', 'decisions')
     return {t: conn.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in tables}
 
 

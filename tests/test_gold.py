@@ -108,23 +108,59 @@ def test_seed_matches_devlog_counts(seed):
     assert sum(1 for r in seed if r['expected_verdict'] == 'no_impact') == 2, '헛경보 시험 2건'
 
 
-# ───────── 파이프라인 평가 (B4 이후 구현) ─────────
+# ───────── 파이프라인 평가 (갈래 A, B4) ─────────
+#
+# DB가 있어야 돈다. 없으면 건너뛴다:  python -m kic_agent.store.build --reset
 
-@pytest.mark.xfail(reason='B4 pipeline.run_range 구현 전', strict=True)
+pytestmark_db = pytest.mark.skipif(not config.DB_PATH.exists(),
+                                   reason='data/kic.db 없음 (python -m kic_agent.store.build)')
+
+
+def verdicts_for(findings, reg_id, article_key) -> set[str]:
+    return {f.verdict for f in findings if f.reg_id == reg_id and f.article_key == article_key}
+
+
+@pytestmark_db
 def test_g1_replay_detects_vacation_rule():
-    """G1: run_range(2024-06-25, 2024-07-10) -> 복무규정 2024-07-02 개정 감지,
-    휴가세칙 제18조 needs_change (계획서 §4.13 M0 완료 기준)."""
+    """G1 (계획서 §4.13 M0 완료 기준): run_range(2024-06-25, 2024-07-10) 에서
+    국가공무원 복무규정 2024-07-02 개정을 감지하고 휴가세칙 제18조를 needs_change 로 낸다.
+    LLM 없이 규칙(연결 + 규범 요소 비교)만으로."""
     from kic_agent.pipeline import run_range
-    findings = run_range('2024-06-25', '2024-07-10')
-    assert any(f['reg_id'] == 'vacation_rule' and f['article_key'] == '제18조'
-               and f['verdict'] == 'needs_change' for f in findings)
+    found = run_range('2024-06-25', '2024-07-10')
+    assert verdicts_for(found, 'vacation_rule', '제18조') == {'needs_change'}
+    # 같은 개정에서 제17조(모성보호)는 자구 정비뿐이라 헛경보를 내지 않는다
+    assert verdicts_for(found, 'vacation_rule', '제17조') == {'no_impact'}
 
 
-@pytest.mark.xfail(reason='갈래 A 구현 전', strict=True)
-def test_g5_g6_no_false_alarm():
-    """G5·G6: 자구 정비와 참조하지 않는 호의 변경에 헛경보를 내지 않는다 (§4.8 완료 기준)."""
-    from kic_agent.pipeline import run_range
-    assert run_range('2020-06-09', '2020-06-09') == []
+@pytestmark_db
+def test_g2_motherhood_protection():
+    """G2: 복무규정 제20조④ 2025-07-22 개정 -> 휴가세칙 제17조 needs_change."""
+    from kic_agent.pipeline import run_day
+    found = run_day('2025-07-22')
+    assert verdicts_for(found, 'vacation_rule', '제17조') == {'needs_change'}
+
+
+@pytestmark_db
+def test_g5_tidy_only_is_no_impact():
+    """G5 (§4.8 완료 기준): 한국투자공사법 2020-06-09 타법개정은 자구 정비뿐이라
+    내부통제기준 제1조가 no_impact. 그날 needs_change 는 하나도 없어야 한다."""
+    from kic_agent.pipeline import run_day
+    found = run_day('2020-06-09')
+    assert verdicts_for(found, 'inner_control_stand', '제1조') == {'no_impact'}
+    assert [f for f in found if f.verdict == 'needs_change'] == []
+
+
+@pytestmark_db
+def test_g6_other_ho_changed_is_no_impact():
+    """G6 (§4.8-3): 이해충돌 세칙 제3조는 법 제2조제6호를 참조하는데 2026-03-24 개정이 바꾼 곳은
+    제2조제3호다. 참조한 호와 바뀐 호를 비교해 no_impact 를 내야 한다."""
+    from kic_agent.pipeline import run_day
+    found = run_day('2026-03-24')
+    assert verdicts_for(found, 'conflict_prevention_rule', '제3조') == {'no_impact'}
+    assert [f for f in found if f.verdict == 'needs_change'] == []
+    reason = next(f.rationale for f in found
+                  if f.reg_id == 'conflict_prevention_rule' and f.article_key == '제3조')
+    assert '제6호는 그대로' in reason and '제3호' in reason
 
 
 @pytest.mark.xfail(reason='갈래 C(B14) 구현 전', strict=True)
@@ -132,5 +168,5 @@ def test_g4_new_law_replay():
     """G4: 2021-05-18 공포분 78건에서 이해충돌방지법만 1단계를 통과하고,
     2단계가 법 제21·22조를 new_article_needed 로 낸다 (§4.10 완료 기준)."""
     from kic_agent.pipeline import run_day
-    findings = run_day('2021-05-18', replay=True)
-    assert any(f['verdict'] == 'new_article_needed' for f in findings)
+    found = run_day('2021-05-18')
+    assert any(f.verdict == 'new_article_needed' for f in found)
