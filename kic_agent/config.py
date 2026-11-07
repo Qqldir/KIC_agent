@@ -62,6 +62,14 @@ KIC_REG_NAMES: dict[str, str | None] = {
     '위탁자산 평가지침': None,
 }
 
+# 수치 연동(relation_type='numeric')에서 맞대는 항목.
+#   (reg_id, KIC 별표, 법령명, 법령 별표번호) -> {KIC 항목: 법령 항목}
+# 근거: 임원보수규정 2022-03판 별표1 주석 "※사장은 매년 정무직공무원(차관) 연봉과 연계하여 조정"(#002).
+# 연결 DB의 links.item_map 에 넣어 두고, 사람이 고칠 수 있게 한다.
+NUMERIC_ITEMS: dict[tuple[str, str, str, str], dict[str, str]] = {
+    ('exec_pay_rule', '별표1', '공무원보수규정', '0032'): {'사장': '차관'},
+}
+
 
 @lru_cache(maxsize=1)
 def _env_file() -> dict[str, str]:

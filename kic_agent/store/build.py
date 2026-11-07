@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import csv
+import json
+import re
 import sqlite3
 import sys
 
@@ -117,7 +119,6 @@ def load_explicit_links(conn: sqlite3.Connection) -> int:
 
 # backtest_seed.csv 의 `law_unit` 표기 -> (조, 가지, 항, 호)
 def parse_law_unit(text: str) -> tuple[int, int, int | None, int | None] | None:
-    import re
     m = re.match(r'제\s*(\d+)\s*조(?:\s*의\s*(\d+))?', text or '')
     if not m:
         return None
@@ -125,6 +126,12 @@ def parse_law_unit(text: str) -> tuple[int, int, int | None, int | None] | None:
     ho = re.search(r'제\s*(\d+)\s*호', text)
     return (int(m.group(1)), int(m.group(2) or 0),
             int(hang.group(1)) if hang else None, int(ho.group(1)) if ho else None)
+
+
+def parse_annex_no(text: str) -> str | None:
+    """'별표 32 (차관 연봉)' -> '0032' (법제처 별표번호 네 자리)."""
+    m = re.match(r'\s*별\s*표\s*(\d+)', text or '')
+    return f'{int(m.group(1)):04d}' if m else None
 
 
 def load_manual_links(conn: sqlite3.Connection) -> int:
@@ -142,15 +149,23 @@ def load_manual_links(conn: sqlite3.Connection) -> int:
     n = 0
     with open(seed, encoding='utf-8-sig') as f:
         for r in csv.DictReader(f):
-            spec = parse_law_unit(r['law_unit'])
             key = r['article_key']
-            if spec is None or '~' in key or '·' in key or key.startswith('('):
-                continue        # 범위·별표·'해당 조문 없음'은 B7/갈래 B에서 다룬다
-            jo, branch, hang, ho = spec
-            law_id = explicit.law_id_of(explicit.canonical_law(r['law_name']) or '')
+            if '~' in key or '·' in key or key.startswith('('):
+                continue        # 조문 범위·'해당 조문 없음'은 갈래 B에서 다룬다
+            law_name = explicit.canonical_law(r['law_name'])
+            law_id = explicit.law_id_of(law_name or '')
+            spec = parse_law_unit(r['law_unit'])
+            annex_no = parse_annex_no(r['law_unit'])
+            if spec is None and annex_no is None:
+                continue
+            jo, branch, hang, ho = spec or (None, 0, None, None)
+            items = config.NUMERIC_ITEMS.get(
+                (r['reg_folder'], key, law_name or '', annex_no or ''))
             if db.add_link(conn, reg_id=r['reg_folder'], article_key=key, hang=0,
-                           law_id=law_id, law_name=explicit.canonical_law(r['law_name']),
+                           law_id=law_id, law_name=law_name,
                            jo=jo, jo_branch=branch, hang_law=hang, ho_law=ho,
+                           law_annex_no=annex_no,
+                           item_map=json.dumps(items, ensure_ascii=False) if items else None,
                            target_kind='law', relation_type=r['relation_type'],
                            method='manual',
                            status='confirmed' if r['label_status'] == 'confirmed' else 'candidate',

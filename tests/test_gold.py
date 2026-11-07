@@ -170,3 +170,36 @@ def test_g4_new_law_replay():
     from kic_agent.pipeline import run_day
     found = run_day('2021-05-18')
     assert any(f.verdict == 'new_article_needed' for f in found)
+
+
+@pytestmark_db
+def test_g7_pay_link_all_years():
+    """G7 (B7 선행): 공무원보수규정 별표 32 차관 연봉이 오른 해마다 임원보수규정 별표1을
+    needs_change 로 낸다. 금액은 셀 단위로 읽는다."""
+    from kic_agent.pipeline import run_range
+    found = [f for f in run_range('2015-01-01', '2026-12-31') if f.reg_id == 'exec_pay_rule']
+    changed = [f for f in found if f.verdict == 'needs_change']
+    years = sorted({f.due_date[:4] for f in changed})
+    # 2016년은 그 시점에 받아 둔 임원보수규정 버전이 없어(첫 버전 2016-03) 비교 대상이 없다
+    assert years == [str(y) for y in range(2017, 2027)], years
+    # 차관 연봉이 그대로인 별표 32 개정에는 헛경보를 내지 않는다
+    assert [f for f in found if f.verdict == 'no_impact'], '금액 불변 개정이 no_impact 로 잡혀야'
+    # 수정안 초안에 바꿀 금액이 들어 있다
+    draft = next(f.draft_text for f in changed if f.due_date.startswith('2024'))
+    assert '225,744' in draft and '231,388' in draft
+
+
+def test_annex_cell_parsing():
+    """별표를 셀 단위로 읽는다 (#002 한계 해소). 양쪽 모두 원문 대조로 확인한 값."""
+    from kic_agent.parse import annex, law_json
+    from kic_agent.parse.regulation_pdf import parse as parse_pdf
+
+    v = law_json.load_version('공무원보수규정', '20240105')
+    table = next(a for a in v.annexes if a.no == '0032' and a.branch in ('00', ''))
+    amounts = annex.law_amounts(table.text)
+    assert annex.find_amount(amounts, '차관 및', '차관') == 141143
+    assert annex.find_amount(amounts, '장관 및', '장관') == 145332
+
+    kic = parse_pdf(config.DATA / 'exec_pay_rule' / '임원보수규정(24년 3월 개정).pdf')
+    items = annex.reg_amounts(kic['annex_lines'], '별표1')
+    assert items == {'사장': 230936, '감사': 184740, '이사': 184740}

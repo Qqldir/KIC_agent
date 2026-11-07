@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS links (
     hang_law      INTEGER,
     ho_law        INTEGER,              -- 호
     mok_law       TEXT,                 -- 목 ('아')
+    law_annex_no  TEXT,                 -- 조문이 아니라 별표를 가리키는 연결 ('0032')
+    item_map      TEXT,                 -- 수치 연동에서 맞대는 항목 {"사장": "차관"} (JSON)
     target_kind   TEXT NOT NULL,        -- 'law' | 'regulation' (내규↔내규)
     relation_type TEXT NOT NULL,        -- direct_ref | wording | benchmark | numeric
     method        TEXT NOT NULL,        -- explicit | delegation | semantic | manual
@@ -134,7 +136,8 @@ CREATE TABLE IF NOT EXISTS links (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_links_uniq ON links(
     reg_id, article_key, hang, law_name, method,
     coalesce(jo, -1), coalesce(jo_branch, 0),
-    coalesce(hang_law, -1), coalesce(ho_law, -1), coalesce(mok_law, ''));
+    coalesce(hang_law, -1), coalesce(ho_law, -1), coalesce(mok_law, ''),
+    coalesce(law_annex_no, ''));
 
 CREATE INDEX IF NOT EXISTS idx_links_law ON links(law_id, jo, jo_branch);
 CREATE INDEX IF NOT EXISTS idx_links_reg ON links(reg_id, article_key);
@@ -204,8 +207,9 @@ def load_regulations(conn: sqlite3.Connection) -> None:
 def add_link(conn: sqlite3.Connection, **row) -> int | None:
     """links 한 줄. 같은 연결이 이미 있으면 건너뛴다(UNIQUE). 돌려주는 값은 link_id 또는 None."""
     cols = ('reg_id', 'article_key', 'hang', 'law_id', 'target_reg_id', 'law_name', 'jo',
-            'jo_branch', 'hang_law', 'ho_law', 'mok_law', 'target_kind', 'relation_type',
-            'method', 'status', 'evidence_reg', 'evidence_law', 'confidence', 'note')
+            'jo_branch', 'hang_law', 'ho_law', 'mok_law', 'law_annex_no', 'item_map',
+            'target_kind', 'relation_type', 'method', 'status', 'evidence_reg',
+            'evidence_law', 'confidence', 'note')
     values = [row.get(c) for c in cols]
     cur = conn.execute(
         f'INSERT OR IGNORE INTO links ({", ".join(cols)}) VALUES ({", ".join("?" * len(cols))})',

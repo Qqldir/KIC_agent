@@ -16,11 +16,15 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass, field
 
+from .. import config
 from ..detect.changes import LawChange, UnitChange
 from ..link import norms
+from ..parse import annex
+from ..parse.regulation_pdf import parse
 
 NORM_MATCH_MIN = 0.99      # 규범 요소가 이 점수 이상이면 '이미 맞춰져 있다'로 본다
 
@@ -116,8 +120,15 @@ def analyze(conn: sqlite3.Connection, change: LawChange, as_of: str) -> list[Fin
     seen: set[tuple] = set()
     for link in links_for_law(conn, change.law_id):
         key = (link['reg_id'], link['article_key'], link['hang'] or 0,
-               link['jo'], link['jo_branch'], link['hang_law'], link['ho_law'])
+               link['jo'], link['jo_branch'], link['hang_law'], link['ho_law'],
+               link['law_annex_no'])
         if key in seen:
+            continue
+        if link['law_annex_no']:
+            finding = _judge_annex(conn, change, link, as_of)
+            if finding:
+                seen.add(key)
+                out.append(finding)
             continue
         touched = _relevant(link, change.units)
         if not touched:
@@ -131,6 +142,84 @@ def analyze(conn: sqlite3.Connection, change: LawChange, as_of: str) -> list[Fin
         if finding:
             out.append(finding)
     return out
+
+
+def _judge_annex(conn, change: LawChange, link: sqlite3.Row, as_of: str) -> Finding | None:
+    """별표를 가리키는 연결 (수치 연동, G7). 법령 별표의 금액과 KIC 별표의 금액을 맞댄다.
+
+    맞댈 항목은 `links.item_map`({"사장": "차관"})이 정한다. 근거는 임원보수규정 별표1 주석
+    "※사장은 매년 정무직공무원(차관) 연봉과 연계하여 조정"(#002).
+    """
+    hit = next((a for a in change.annexes if a.no == link['law_annex_no']), None)
+    if hit is None:
+        return None
+    items = json.loads(link['item_map']) if link['item_map'] else {}
+    if not items:
+        return Finding(
+            branch='A', reg_id=link['reg_id'], article_key=link['article_key'],
+            hang=0, verdict='needs_review', relation_type=link['relation_type'],
+            law_name=link['law_name'], law_unit=hit.label, confidence=0.4,
+            link_method=link['method'], due_date=_iso(change.effective),
+            rationale=f'{link["law_name"]} {hit.label}가 바뀌었다. 맞댈 항목이 정해져 있지 않아 '
+                      f'사람이 확인해야 한다.')
+
+    old_law, new_law = hit.amounts()
+    version, reg_items = _reg_annex_as_of(conn, link['reg_id'], link['article_key'], as_of)
+    lines, drafts, changed, missing = [], [], False, False
+    for reg_item, law_item in items.items():
+        law_old = annex.find_amount(old_law, law_item)
+        law_new = annex.find_amount(new_law, law_item)
+        reg_now = annex.find_amount(reg_items, reg_item)
+        if law_new is None or reg_now is None:
+            # 한쪽 금액을 못 찾으면 '영향 없음'이 아니다 — 실제 차이를 가릴 수 있다.
+            missing = True
+            side = 'KIC' if reg_now is None else '법령'
+            lines.append(f'{reg_item} ↔ {law_item}: {side} 쪽 금액을 못 찾았다'
+                         + (f' ({as_of} 시점에 받아 둔 {link["reg_id"]} 버전이 없다)'
+                            if reg_now is None and not version else ''))
+            continue
+        if law_old and law_new != law_old:
+            rate = law_new / law_old - 1
+            target = round(reg_now * (1 + rate))
+            changed = True
+            lines.append(f'{law_item} {law_old:,} → {law_new:,} 천원 ({rate * 100:+.2f}%), '
+                         f'KIC {reg_item}은 {version}판 기준 {reg_now:,} 천원')
+            drafts.append(f'  - {reg_item}: {reg_now:,} → 약 {target:,} 천원 '
+                          f'({law_item} 인상률 {rate * 100:+.2f}% 적용)')
+        else:
+            lines.append(f'{law_item} {law_new:,} 천원 그대로')
+
+    common = dict(branch='A', reg_id=link['reg_id'], article_key=link['article_key'], hang=0,
+                  relation_type=link['relation_type'], law_name=link['law_name'],
+                  law_unit=hit.label, link_method=link['method'],
+                  due_date=_iso(change.effective),
+                  evidence_law=[f'{hit.label} {hit.title}'],
+                  evidence_reg=[f'{link["article_key"]} ({version}판): '
+                                + ', '.join(f'{k} {v:,}' for k, v in reg_items.items())])
+    if missing:
+        return Finding(verdict='needs_review', confidence=0.3,
+                       rationale=f'{link["law_name"]} {hit.label}가 바뀌었는데 맞대 볼 금액을 '
+                                 f'못 찾았다. ' + ' / '.join(lines), **common)
+    if not changed:
+        return Finding(verdict='no_impact', confidence=0.8,
+                       rationale=f'{link["law_name"]} {hit.label}는 바뀌었지만 맞대는 항목 금액은 '
+                                 f'그대로다. ' + ' / '.join(lines), **common)
+    return Finding(
+        verdict='needs_change', confidence=0.85,
+        rationale=f'{link["law_name"]} {hit.label}의 연동 금액이 바뀌었다. ' + ' / '.join(lines),
+        draft_text=(f'[{link["reg_id"]} {link["article_key"]}] {hit.label} 개정 반영 (초안)\n'
+                    f'바꿀 값:\n' + '\n'.join(drafts)), **common)
+
+
+def _reg_annex_as_of(conn, reg_id: str, article_key: str, as_of: str) -> tuple[str, dict]:
+    """그 날짜에 효력이 있던 KIC 별표의 {항목: 금액}. PDF를 다시 읽는다."""
+    row = conn.execute(
+        'SELECT version_date, file FROM reg_versions WHERE reg_id = ? AND version_date <= ? '
+        'ORDER BY version_date DESC LIMIT 1', (reg_id, as_of[:7])).fetchone()
+    if row is None:
+        return '', {}
+    parsed = parse(config.DATA / reg_id / row['file'])
+    return row['version_date'], annex.reg_amounts(parsed['annex_lines'], article_key)
 
 
 def _untouched(change: LawChange, link: sqlite3.Row, as_of: str) -> Finding | None:

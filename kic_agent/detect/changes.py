@@ -20,7 +20,7 @@ from functools import lru_cache
 
 from ..link import norms
 from ..parse import law_json
-from ..parse.law_json import LawUnit, LawVersion
+from ..parse.law_json import LawAnnex, LawUnit, LawVersion
 
 
 @dataclass
@@ -46,12 +46,40 @@ class UnitChange:
 
 
 @dataclass
+class AnnexChange:
+    """별표 하나의 변경. 금액은 셀 단위로 뽑아 비교한다(B7)."""
+    kind: str                       # added | deleted | modified
+    no: str
+    branch: str
+    title: str
+    old: LawAnnex | None = None
+    new: LawAnnex | None = None
+
+    @property
+    def label(self) -> str:
+        n = self.no.lstrip('0') or self.no
+        return f'별표 {n}' + (f'의{self.branch.lstrip("0")}' if self.branch.strip('0') else '')
+
+    def amounts(self) -> tuple[dict[str, int], dict[str, int]]:
+        from ..parse import annex as annex_parse
+        return (annex_parse.law_amounts(self.old.text) if self.old else {},
+                annex_parse.law_amounts(self.new.text) if self.new else {})
+
+    def changed_items(self) -> dict[str, tuple[int | None, int | None]]:
+        """{항목: (구 금액, 신 금액)} 바뀐 것만."""
+        old, new = self.amounts()
+        return {k: (old.get(k), new.get(k)) for k in set(old) | set(new)
+                if old.get(k) != new.get(k)}
+
+
+@dataclass
 class LawChange:
     law_name: str
     law_id: str
     old: LawVersion | None
     new: LawVersion
     units: list[UnitChange] = field(default_factory=list)
+    annexes: list[AnnexChange] = field(default_factory=list)
 
     @property
     def promulgated(self) -> str:
@@ -73,9 +101,10 @@ class LawChange:
         kinds = {k: sum(1 for u in self.units if u.kind == k)
                  for k in ('added', 'modified', 'deleted')}
         tidy = sum(1 for u in self.units if u.tidy_only)
+        annex = f' 별표 {len(self.annexes)}곳' if self.annexes else ''
         return (f'{self.law_name} 공포 {self.promulgated} 시행 {self.effective} '
                 f'({self.new.change_kind or "?"}): 신설 {kinds["added"]} '
-                f'변경 {kinds["modified"]}(자구 {tidy}) 삭제 {kinds["deleted"]}')
+                f'변경 {kinds["modified"]}(자구 {tidy}) 삭제 {kinds["deleted"]}{annex}')
 
 
 def diff_versions(old: LawVersion | None, new: LawVersion) -> list[UnitChange]:
@@ -93,6 +122,24 @@ def diff_versions(old: LawVersion | None, new: LawVersion) -> list[UnitChange]:
             out.append(UnitChange('deleted', key, ou.label, ou.jo_title, old=ou))
         elif ou.body != nu.body:
             out.append(UnitChange('modified', key, nu.label, nu.jo_title, old=ou, new=nu))
+    return out
+
+
+def diff_annexes(old: LawVersion | None, new: LawVersion) -> list[AnnexChange]:
+    """두 버전의 별표를 (번호, 가지번호) 기준으로 비교. 내용이 같으면 변경으로 세지 않는다."""
+    def key_of(a):
+        return (a.no, a.branch)
+    a = {key_of(x): x for x in (old.annexes if old else [])}
+    b = {key_of(x): x for x in new.annexes}
+    out = []
+    for key in sorted(set(a) | set(b)):
+        oa, na = a.get(key), b.get(key)
+        if oa is None:
+            out.append(AnnexChange('added', key[0], key[1], na.title, new=na))
+        elif na is None:
+            out.append(AnnexChange('deleted', key[0], key[1], oa.title, old=oa))
+        elif oa.text != na.text:
+            out.append(AnnexChange('modified', key[0], key[1], na.title, old=oa, new=na))
     return out
 
 
@@ -145,7 +192,8 @@ def promulgated_on(date: str, law_names: list[str] | None = None) -> list[LawCha
             old = previous_version(name, version)
             out.append(LawChange(law_name=version.name or name, law_id=version.law_id,
                                  old=old, new=version,
-                                 units=diff_versions(old, version)))
+                                 units=diff_versions(old, version),
+                                 annexes=diff_annexes(old, version)))
     return out
 
 
