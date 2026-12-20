@@ -13,6 +13,11 @@
   3 문구 차용·준용(wording/benchmark): 그 시점 KIC 문구의 규범 요소를 새 법령과 비교.
     어긋나면 needs_change, 같으면 no_impact (G1: 5세/24개월 -> 8세/36개월)
   4 수치 연동(numeric): 별표 숫자 비교가 필요하다. B7 전까지는 needs_review
+
+연결당 판정(1~4) 외에 **연결 없이 도는 검사 두 개**가 더 있다.
+  `_term_drift`  이번 개정이 용어를 일괄 치환했는지 (G3, B17/#023). 수치가 아니라 말이
+                 바뀌는 경우라 1~4로는 안 잡힌다. 검사는 `link/terms.py` 공용 모듈.
+  `_indirect`    위임 사슬로만 닿는 간접 영향 (#018). needs_review 로만 낸다.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ from ..parse import annex
 from ..parse.regulation_pdf import parse
 
 NORM_MATCH_MIN = 0.99      # 규범 요소가 이 점수 이상이면 '이미 맞춰져 있다'로 본다
+TERM_DRIFT_MIN_UNITS = 3   # 용어 일괄 치환으로 보려면 바뀐 단위가 최소 이만큼 (B17)
 
 
 @dataclass
@@ -47,6 +53,15 @@ class Finding:
     confidence: float = 0.0
     link_method: str = ''
     draft_text: str = ''
+    # 근거가 **원문 인용이 아니라 요약**인가 (verify.py 가 건너뛴다).
+    # 별표 수치 연동(G7)이 그렇다 — 법령 별표 본문은 셀 중첩 리스트고, 사람에게 보여 줄 근거는
+    # '별표 32 고정급적 연봉제…' 같은 이름과 뽑아낸 금액이다. 그 금액은 `parse/annex.py` 가
+    # 원문에서 추출한 것이고 12개 버전 전부 원문 대조로 확인했다(#014).
+    evidence_synth: bool = False
+    # 판정이 **어느 KIC 버전 문구를 보고** 내린 것인가 ('YYYY-MM').
+    # 검증(verify.py)이 날짜로 버전을 다시 찾으면 어긋난다 — 휴가세칙 2021-02판의 실제 개정일은
+    # **2021-01-28**(월 경계, #020)이라 날짜로 찾으면 직전 판을 집어 '원문에 없다'가 된다(#031).
+    reg_version: str = ''
 
     def as_row(self) -> dict:
         return {'branch': self.branch, 'reg_id': self.reg_id, 'article_key': self.article_key,
@@ -141,8 +156,109 @@ def analyze(conn: sqlite3.Connection, change: LawChange, as_of: str) -> list[Fin
         finding = _judge(conn, change, touched, link, as_of)
         if finding:
             out.append(finding)
+    out += _term_drift(conn, change, as_of)
     out += _indirect(conn, change, as_of, {(f.reg_id, f.article_key) for f in out})
     return out
+
+
+def _term_drift(conn, change: LawChange, as_of: str) -> list[Finding]:
+    """이번 개정이 **용어를 일괄 치환**했는지 보고, 아직 옛 표현인 KIC 조문을 찾는다 (G3, B17).
+
+    **연결당 판정으로는 못 잡는다.** `_judge` 의 wording·benchmark 분기는 규범 요소(수치)만
+    비교하는데(`quantities_only=True`), 보안세칙·보안업무규정에는 숫자가 없다. 그래서 G3가
+    `no_impact`("규범 요소가 이미 같다")나 `needs_review`("비교할 수치를 못 뽑았다")로 빠졌다
+    (#023). 용어 치환은 **수치가 아니라 말**이 바뀌는 것이라 다른 검사가 필요하다.
+
+    **연결이 없는 조문도 봐야 한다.** 일괄 치환은 여러 조문에 걸치고, 보안세칙 제15~20조에는
+    연결이 없다(#015에서 규칙 판정기가 `none`으로 버렸다). 그래서 연결 목록이 아니라
+    **그 규정의 모든 조문**을 글자로 훑는다 — 검사 자체는 `link/terms.py` 가 한다.
+
+    갈래 B와 다른 점: 갈래 B는 내규 버전 시점에서 `months` 전 법령과 견주지만, 여기는
+    **`change.old` vs `change.new`** 라는 정확한 쌍이 이미 있다. 되짚을 창이 필요 없다.
+
+    그 시점 내규 버전이 없으면 `needs_review` 로 남긴다 — '비교할 수 없었다'를
+    '영향 없음'으로 말하지 않는다(#014의 G7 2016년과 같은 원칙).
+    """
+    from ..link import semantic, terms
+    if change.old is None:
+        return []                      # 제정은 갈래 C 소관
+    # ① 싼 관문부터. 바뀐 단위를 글자 n-gram으로만 훑어 '일괄 치환 흔적'이 없으면 끝낸다.
+    #    이것 없이 바로 전문을 Kiwi로 분석하면 재생이 10분을 넘긴다(자본시장법 시행령 96버전).
+    pairs = [(u.old.body, u.new.body) for u in change.units
+             if u.kind == 'modified' and u.old and u.new and not u.tidy_only]
+    if len(pairs) < TERM_DRIFT_MIN_UNITS or not terms.replacement_signal(pairs):
+        return []
+    reg_ids = [r['reg_id'] for r in conn.execute(
+        'SELECT DISTINCT reg_id FROM links WHERE law_id = ? AND status != ? '
+        "AND target_kind = 'law'", (change.law_id, 'rejected'))]
+    if not reg_ids:
+        return []
+    # ② 용어는 **바뀐 단위만** Kiwi로 찾는다. 전문에 Kiwi를 돌리면 자본시장법 시행령
+    #    (101버전 × 2.8MB)에서 재생이 끝나지 않는다. 앵커는 전문을 str.count 로 본다.
+    old_changed = ' '.join(o for o, _ in pairs)
+    new_changed = ' '.join(n for _, n in pairs)
+    old_full = ' '.join(u.body for u in change.old.units)
+    drifted = terms.drifted_terms(old_changed, new_changed, min_count=3)
+    if not drifted:
+        return []
+    out: list[Finding] = []
+    for reg_id in sorted(reg_ids):
+        version = _reg_version_as_of(conn, reg_id, as_of)
+        if version is None:
+            out.append(Finding(
+                branch='A', reg_id=reg_id, article_key='', hang=0,
+                verdict='needs_review', relation_type='wording',
+                law_name=change.law_name, law_unit=f'용어 "{drifted[0]}"',
+                confidence=0.3, link_method='term_drift',
+                due_date=_iso(change.effective),
+                rationale=(f'{change.law_name}이 이번 개정에서 **"{drifted[0]}"** 등으로 '
+                           f'용어를 일괄 치환했다. 그런데 {as_of} 시점의 '
+                           f'{config.REGULATIONS[reg_id]["name"]} 버전을 받아 두지 않아 '
+                           f'어긋나는지 확인할 수 없다 — 사람이 봐야 한다.')))
+            continue
+        pool = semantic.reg_units(reg_id, version, strict=True)
+        for term, anchor, new_arts, old_arts in terms.find_drift_cheap(
+                pairs, old_full, pool):
+            carrier = next((u for u in change.new.units
+                            if term in terms.nospace(u.body)), None)
+            partial = bool(new_arts)
+            out.append(Finding(
+                branch='A', reg_id=reg_id, article_key=', '.join(old_arts[:8]), hang=0,
+                reg_version=version,
+                verdict='needs_change', relation_type='wording',
+                law_name=change.law_name,
+                law_unit=f'용어 "{term}"' + (f' ({carrier.label})' if carrier else ''),
+                confidence=0.7 if partial else 0.6, link_method='term_drift',
+                due_date=_iso(change.effective),
+                evidence_law=[carrier.text[:400]] if carrier else [],
+                evidence_reg=[next(u.text[:400] for u in pool
+                                   if anchor in terms.nospace(u.text))],
+                rationale=(
+                    f'{change.law_name} 이번 개정(시행 {change.effective})이 '
+                    f'**"{term}"**로 용어를 일괄 치환했다. '
+                    + (f'{config.REGULATIONS[reg_id]["name"]} {version}판은 '
+                       f'{", ".join(new_arts)}에서만 새 용어를 쓰고 나머지 '
+                       f'{len(old_arts)}개 조문은 아직 **"{anchor}"** 표현이다'
+                       if partial else
+                       f'{config.REGULATIONS[reg_id]["name"]} {version}판은 '
+                       f'{len(old_arts)}개 조문이 모두 **"{anchor}"** 표현에 머물러 있다')
+                    + f' ({", ".join(old_arts[:8])}'
+                      f'{" 등" if len(old_arts) > 8 else ""}). 용어 일괄 반영이 필요하다.'),
+                draft_text=f'법령(시행 {change.effective}): '
+                           f'{(carrier.body if carrier else "")[:250]}'))
+    return out
+
+
+def _reg_version_as_of(conn, reg_id: str, as_of: str) -> str | None:
+    """그 날짜에 효력이 있던 내규 버전. 없으면 None — **가장 이른 버전으로 되돌아가지 않는다.**
+
+    되돌아가면 재생 누수다. 2021-05-18 재생에서 2022-05 제정 세칙을 답으로 쓰던 버그와
+    같은 종류다(#016).
+    """
+    row = conn.execute(
+        'SELECT version_date FROM reg_versions WHERE reg_id = ? AND version_date <= ? '
+        'ORDER BY version_date DESC LIMIT 1', (reg_id, as_of[:7])).fetchone()
+    return row['version_date'] if row else None
 
 
 def _indirect(conn, change: LawChange, as_of: str, already: set) -> list[Finding]:
@@ -171,7 +287,7 @@ def _indirect(conn, change: LawChange, as_of: str, already: set) -> list[Finding
                 law_unit=unit.label, confidence=0.4, link_method='delegation',
                 due_date=_iso(change.effective),
                 evidence_law=[unit.new.text] if unit.new else [],
-                rationale=(f'{change.law_name} {unit.label}가 바뀌었다. KIC '
+                rationale=(f'{change.law_name} {norms.josa(unit.label, "이가")} 바뀌었다. KIC '
                            f'{hit["article_key"]}는 이 조문을 직접 인용하지 않지만, '
                            f'위임 사슬로 {hit["hops"]}홉 떨어져 닿는다 '
                            f'({hit["path"]} → {hit["via_law"]} 제{hit["via_jo"]}조를 인용). '
@@ -195,7 +311,8 @@ def _judge_annex(conn, change: LawChange, link: sqlite3.Row, as_of: str) -> Find
             hang=0, verdict='needs_review', relation_type=link['relation_type'],
             law_name=link['law_name'], law_unit=hit.label, confidence=0.4,
             link_method=link['method'], due_date=_iso(change.effective),
-            rationale=f'{link["law_name"]} {hit.label}가 바뀌었다. 맞댈 항목이 정해져 있지 않아 '
+            rationale=f'{link["law_name"]} {norms.josa(hit.label, "이가")} 바뀌었다. '
+                      f'맞댈 항목이 정해져 있지 않아 '
                       f'사람이 확인해야 한다.')
 
     old_law, new_law = hit.amounts()
@@ -226,14 +343,17 @@ def _judge_annex(conn, change: LawChange, link: sqlite3.Row, as_of: str) -> Find
 
     common = dict(branch='A', reg_id=link['reg_id'], article_key=link['article_key'], hang=0,
                   relation_type=link['relation_type'], law_name=link['law_name'],
+                  reg_version=version,
                   law_unit=hit.label, link_method=link['method'],
                   due_date=_iso(change.effective),
                   evidence_law=[f'{hit.label} {hit.title}'],
                   evidence_reg=[f'{link["article_key"]} ({version}판): '
-                                + ', '.join(f'{k} {v:,}' for k, v in reg_items.items())])
+                                + ', '.join(f'{k} {v:,}' for k, v in reg_items.items())],
+                  # 위 두 근거는 원문 인용이 아니라 뽑아낸 금액의 요약이다 (Finding.evidence_synth 주석)
+                  evidence_synth=True)
     if missing:
         return Finding(verdict='needs_review', confidence=0.3,
-                       rationale=f'{link["law_name"]} {hit.label}가 바뀌었는데 맞대 볼 금액을 '
+                       rationale=f'{link["law_name"]} {norms.josa(hit.label, "이가")} 바뀌었는데 맞대 볼 금액을 '
                                  f'못 찾았다. ' + ' / '.join(lines), **common)
     if not changed:
         return Finding(verdict='no_impact', confidence=0.8,
@@ -278,7 +398,8 @@ def _untouched(change: LawChange, link: sqlite3.Row, as_of: str) -> Finding | No
         law_name=link['law_name'], law_unit=ref, confidence=0.9, link_method=link['method'],
         due_date=_iso(change.effective),
         evidence_law=[u.new.text for u in same_article if u.new][:3],
-        rationale=(f'KIC {link["article_key"]}가 참조하는 {link["law_name"]} {ref}는 그대로다. '
+        rationale=(f'KIC {norms.josa(link["article_key"], "이가")} 참조하는 '
+                   f'{link["law_name"]} {norms.josa(ref, "은는")} 그대로다. '
                    f'이번에 바뀐 곳은 {changed}이다. 영향 없음.'))
 
 
@@ -294,33 +415,41 @@ def _judge(conn, change: LawChange, touched: list[UnitChange], link: sqlite3.Row
     version, reg_text = reg_text_as_of(conn, link['reg_id'], link['article_key'], as_of)
     common = dict(branch='A', reg_id=link['reg_id'], article_key=link['article_key'],
                   hang=link['hang'] or 0, relation_type=relation, law_name=link['law_name'],
+                  reg_version=version,
                   law_unit=law_label, due_date=_iso(change.effective),
                   link_method=link['method'],
                   evidence_law=[t for t in (unit.old.text if unit.old else '',
                                             unit.new.text if unit.new else '') if t],
                   evidence_reg=[reg_text] if reg_text else [])
 
-    # 1. 걸린 변경이 모두 자구 정비뿐이면 영향 없음 (G5)
+    # 1. 걸린 변경이 모두 자구 정비·인용 주소 정비뿐이면 영향 없음 (G5, B18)
     if not substantive:
+        kinds = sorted({u.tidy_kind for u in touched if u.tidy_kind})
+        why = '·'.join(kinds) if kinds else '자구 정비'
+        extra = (' 인용 주소가 더 구체화됐을 뿐 가리키는 내용은 그대로다.'
+                 if '인용 주소 정비' in kinds else '')
         return Finding(verdict='no_impact', confidence=0.9,
-                       rationale=f'{link["law_name"]} {law_label} 변경이 자구 정비뿐이다'
-                                 f'(규범 요소 수치가 그대로). KIC {link["article_key"]}에 영향 없음.',
+                       rationale=f'{link["law_name"]} {law_label} 변경이 {why}뿐이다'
+                                 f'(규범 요소 수치가 그대로).{extra} '
+                                 f'KIC {link["article_key"]}에 영향 없음.',
                        **common)
 
     # 2. 참조형: 참조한 단위가 바뀌었으면 수정 필요 (G6은 여기 오기 전 _relevant 에서 걸러진다)
     if relation == 'direct_ref':
         if link['jo'] is None:
             return Finding(verdict='needs_review', confidence=0.4,
-                           rationale=f'{link["article_key"]}가 {link["law_name"]}를 조문 지정 없이 '
+                           rationale=f'{norms.josa(link["article_key"], "이가")} '
+                                     f'{norms.josa(link["law_name"])} 조문 지정 없이 '
                                      f'인용한다. 그 법령에서 {len(substantive)}곳이 실질 변경됐으니 '
                                      f'사람이 범위를 확인해야 한다.', **common)
         if link['hang_law'] is None and link['ho_law'] is None:
             return Finding(verdict='needs_review', confidence=0.5,
-                           rationale=f'{link["article_key"]}가 참조하는 {link["law_name"]} '
+                           rationale=f'{norms.josa(link["article_key"], "이가")} 참조하는 {link["law_name"]} '
                                      f'제{link["jo"]}조에서 {len(substantive)}곳이 실질 변경됐다. '
                                      f'참조가 가리키는 내용이 달라졌는지 사람이 봐야 한다.', **common)
         return Finding(verdict='needs_change', confidence=0.8,
-                       rationale=f'{link["article_key"]}가 참조하는 {law_label}의 문구가 바뀌었다. '
+                       rationale=f'{norms.josa(link["article_key"], "이가")} 참조하는 {law_label}의 '
+                                 f'문구가 바뀌었다. '
                                  f'참조가 가리키는 내용이 달라졌는지 확인하고 반영해야 한다.',
                        **common)
 
@@ -335,7 +464,7 @@ def _judge(conn, change: LawChange, touched: list[UnitChange], link: sqlite3.Row
         if diff.score >= NORM_MATCH_MIN:
             return Finding(verdict='no_impact', confidence=0.8,
                            rationale=f'KIC {link["article_key"]}({version}판)의 규범 요소가 '
-                                     f'바뀐 {law_label}와 이미 같다.', **common)
+                                     f'바뀐 {norms.josa(law_label, "과와")} 이미 같다.', **common)
         if not diff.only_a and not diff.only_b:
             return Finding(verdict='needs_review', confidence=0.3,
                            rationale=f'양쪽에서 비교할 규범 요소(수치)를 못 뽑았다. '
@@ -350,7 +479,8 @@ def _judge(conn, change: LawChange, touched: list[UnitChange], link: sqlite3.Row
                            **common)
         return Finding(
             verdict='needs_change', confidence=0.85,
-            rationale=(f'{law_label}가 바뀌어 KIC {link["article_key"]}({version}판)와 기준이 '
+            rationale=(f'{norms.josa(law_label, "이가")} 바뀌어 '
+                       f'KIC {link["article_key"]}({version}판)와 기준이 '
                        f'어긋난다. 법령에만 있는 것: {sorted(diff.only_b)} / '
                        f'KIC에만 있는 것: {sorted(diff.only_a)}'),
             draft_text=_draft(link, law_label, reg_text, new_body, diff), **common)

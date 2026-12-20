@@ -7,10 +7,21 @@
 입력: data/kic.db (kic_agent.store.build 로 만든 것), data/law/
 출력: Finding 목록. `--db` 로 돌리면 change_events / findings 표에도 쌓는다.
 
+**두 flow를 한 흐름으로 돌린다** (2026-12-07 범위 결정, #031).
+
+  flow 1  상위법령이 바뀌었다 -> 영향 조문과 수정안
+      1a 기존 법령 개정  `branches/a_law_change`  (연결 DB 조회 + 용어 치환 + 위임 사슬)
+      1b 새로 제정된 법령 `branches/c_new_law`    (관련성 2단계 판정 -> '내규 신설 필요')
+  flow 2  KIC 내규가 바뀌었다 -> 상위 법령과의 정합성
+         `branches/b_reg_change`  (인용 깨짐·문구 지연·규범 요소·용어 급변·의무 누락)
+
+해외 제재 경로는 **범위 밖이다** — 내규 54개 버전 전수 조사에서 제재로 인한 개정이 0건이었고,
+영향은 지침·시스템에 나타나 외부에서 관측할 수 없다(#019).
+
 재생(replay)에서 보이는 것을 제한한다: **그 날짜까지 공포된 자료만** 쓴다.
   - 법령: `index.csv` 의 공포일이 그 날짜인 버전만 감지한다(미래 버전은 보이지 않는다).
   - KIC 내규: 그 날짜 이전의 가장 최근 버전 문구를 쓴다(`a_law_change.reg_text_as_of`).
-M0 범위: 갈래 A만, LLM 없이 규칙으로. 갈래 B·C와 브리핑은 다음 단계.
+  - 그 시점에 없던 내규는 아예 보이지 않는다(`semantic.reg_units(strict=True)`, #016 재생 누수).
 """
 from __future__ import annotations
 
@@ -32,25 +43,78 @@ def _dates(start: str, end: str):
         d += timedelta(days=1)
 
 
+def new_law_cached(day: str) -> bool:
+    """그날 공포분 목록·본문을 받아 뒀나 (`data/law/new/<날짜>/`).
+
+    갈래 C는 **그날 공포된 법령 전체**(하루 0~80건)를 봐야 한다. 법제처 API는 등록 IP에서만
+    응답하므로 재생에서는 받아 둔 날만 돌 수 있다. 받아 두려면:
+        python -m kic_agent.sources.law_api <YYYY-MM-DD>
+    """
+    folder = config.LAW_DIR / 'new' / day
+    return folder.is_dir() and any(folder.glob('*.json'))
+
+
 def run_day(day: str, conn: sqlite3.Connection | None = None, replay: bool = True,
-            save: bool = False, law_names: list[str] | None = None) -> list[Finding]:
-    """하루치. `day` = 'YYYY-MM-DD'. replay=True 면 그 날짜 기준으로만 본다."""
+            save: bool = False, law_names: list[str] | None = None,
+            verify_evidence: bool = False, report=None,
+            flow1: bool = True, flow2: bool = True,
+            new_laws: bool = True) -> list[Finding]:
+    """하루치. `day` = 'YYYY-MM-DD'. replay=True 면 그 날짜 기준으로만 본다.
+
+    두 flow를 한 번에 돈다 (모듈 docstring 참고).
+      `flow1`     상위법령 변경 — 기존 법령 개정(갈래 A) + 새 법령(갈래 C)
+      `flow2`     KIC 내규 변경 — 정합성 점검(갈래 B)
+      `new_laws`  flow 1에서 갈래 C를 돌릴지. 그날 공포분을 받아 둔 날만 실제로 돈다
+
+    `verify_evidence=True` 면 갈래 판정 뒤에 **[3 원문 대조 검증]**(계획서 §4.11)을 거친다.
+    검증은 **판정과 같은 `day`** 를 기준으로 돈다 — 시행일(due_date)로 대조하면 그 사이에 내규
+    버전이 바뀌어 **원문에 있는 근거가 없다고 나온다**(#027에서 8건이 그렇게 잘못 떨어졌다).
+    """
     own = conn is None
     conn = conn or db.connect()
     try:
         findings: list[Finding] = []
-        for change in changes.promulgated_on(day, law_names):
-            if change.is_new_law:
-                # 제정은 갈래 C 대상 (B14). 지금은 감지만 기록한다.
+
+        # ── flow 1a: 이미 연결된 법령이 개정됐다 ──
+        if flow1:
+            for change in changes.promulgated_on(day, law_names):
+                if change.is_new_law:
+                    # 제정은 아래 갈래 C가 맡는다. 여기서는 감지만 기록한다.
+                    if save:
+                        _save_event(conn, day, change, source='new_law')
+                    continue
                 if save:
-                    _save_event(conn, day, change, source='new_law')
-                continue
-            if save:
-                _save_event(conn, day, change, source='law')
-            got = a_law_change.analyze(conn, change, as_of=day)
+                    _save_event(conn, day, change, source='law')
+                got = a_law_change.analyze(conn, change, as_of=day)
+                findings += got
+                if save:
+                    _save_findings(conn, day, got, change=change)
+
+        # ── flow 1b: 새로 제정된 법령이 KIC와 관련 있나 (갈래 C) ──
+        if flow1 and new_laws and new_law_cached(day):
+            from .branches import c_new_law
+            _, got = c_new_law.run_day(day, verbose=False)
             findings += got
             if save:
-                _save_findings(conn, day, change, got)
+                _save_findings(conn, day, got)
+
+        # ── flow 2: KIC 내규가 바뀌었다 -> 상위 법령과 어긋나지 않는지 ──
+        if flow2:
+            from .branches import b_reg_change
+            for rc in changes.reg_revised_on(conn, day):
+                if save:
+                    _save_reg_event(conn, day, rc)
+                # 바뀐 조문만 점검한다. 본문이 안 바뀐 개정(별표만 바뀐 임원보수규정 등)은
+                # 연결이 있는 조문 전부를 보는 정기 점검으로 돌린다.
+                got = b_reg_change.analyze(conn, rc.reg_id, rc.version, as_of=day,
+                                           articles=rc.articles or None)
+                findings += got
+                if save:
+                    _save_findings(conn, day, got)
+
+        if verify_evidence:
+            from . import verify as verify_mod
+            findings = verify_mod.verify_all(conn, findings, day, report)
         return findings
     finally:
         if own:
@@ -59,14 +123,16 @@ def run_day(day: str, conn: sqlite3.Connection | None = None, replay: bool = Tru
 
 def run_range(start: str, end: str, conn: sqlite3.Connection | None = None,
               save: bool = False, law_names: list[str] | None = None,
-              verbose: bool = False) -> list[Finding]:
+              verbose: bool = False, verify_evidence: bool = False,
+              report=None) -> list[Finding]:
     """구간을 하루씩 재생. 백테스트가 이것이다."""
     own = conn is None
     conn = conn or db.connect()
     try:
         out: list[Finding] = []
         for day in _dates(start, end):
-            got = run_day(day, conn=conn, replay=True, save=save, law_names=law_names)
+            got = run_day(day, conn=conn, replay=True, save=save, law_names=law_names,
+                          verify_evidence=verify_evidence, report=report)
             if verbose:
                 detected = changes.promulgated_on(day, law_names)
                 if detected or got:
@@ -95,12 +161,31 @@ def _save_event(conn, day: str, change, source: str) -> int:
     return cur.lastrowid
 
 
-def _save_findings(conn, day: str, change, findings: list[Finding]) -> None:
-    event = conn.execute(
-        'SELECT event_id FROM change_events WHERE detected_on = ? AND object_id = ? '
-        'AND version_key = ? ORDER BY event_id DESC LIMIT 1',
-        (day, change.law_id, change.new.mst)).fetchone()
-    event_id = event['event_id'] if event else None
+def _save_reg_event(conn, day: str, rc) -> int:
+    """flow 2 — KIC 내규 개정을 change_events 에 남긴다."""
+    cur = conn.execute(
+        'INSERT INTO change_events (detected_on, source, object_id, version_key, promulgated, '
+        'effective, diff_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        (day, 'reg', rc.reg_id, rc.version, rc.revised_on, rc.revised_on,
+         json.dumps({'summary': rc.summary(), 'prev_version': rc.prev_version,
+                     'articles': rc.articles}, ensure_ascii=False)))
+    conn.commit()
+    return cur.lastrowid
+
+
+def _save_findings(conn, day: str, findings: list[Finding], change=None) -> None:
+    """판정을 findings 표에 넣는다. `change` 가 있으면 그 change_event 에 묶는다.
+
+    flow 2(내규 변경)와 갈래 C(새 법령)는 LawChange 가 없으므로 event_id 없이 넣는다 —
+    날짜(detected_on 은 change_events 쪽)와 branch 로 구분된다.
+    """
+    event_id = None
+    if change is not None:
+        event = conn.execute(
+            'SELECT event_id FROM change_events WHERE detected_on = ? AND object_id = ? '
+            'AND version_key = ? ORDER BY event_id DESC LIMIT 1',
+            (day, change.law_id, change.new.mst)).fetchone()
+        event_id = event['event_id'] if event else None
     conn.executemany(
         'INSERT INTO findings (event_id, reg_id, article_key, hang, verdict, relation_type, '
         'rationale, evidence_json, draft_text, due_date, confidence, branch) '
