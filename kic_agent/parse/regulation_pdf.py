@@ -145,6 +145,16 @@ BUCHIK = re.compile(r'^부\s*칙')
 ANNEX = re.compile(r'^[\[［<〈(（]?\s*(별\s*지|별\s*표|서\s*식)')   # '(별표1)' 표기 지원 (v2.2)
 BUCHIK_SPLIT = re.compile(r'(?=부\s*칙\s*[(（])')
 REV_NO = re.compile(r'개\s*정\s*\(\s*(\d+)\s*\)')
+# 머리말 개정 이력: '개 정(26) 2024. 12. 18.' -> (차수, 연, 월, 일). 일이 빠진 판도 있다.
+# 이 날짜가 **그 버전의 정확한 개정일**이다(계획서 §3 `reg_versions.revised_on`).
+# 파일명은 'YYYY년 M월 개정'이라 월까지만 알 수 있어, 날짜 비교에는 이 값이 필요하다.
+# `scripts/compare_laws.py` 의 `kic_exact_dates` 에서 옮겨 왔다(#004).
+REV_DATE = re.compile(
+    r'개\s*정\s*\(\s*(\d+)\s*\)\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})?')
+# 제정판은 '개정(N)' 이 없고 '제 정 2022.5. 11' 뿐이다. 이것을 못 읽으면 그 버전의 날짜가
+# 비어 **파이프라인이 그날을 아예 돌지 않는다** — G4b(이해충돌 세칙 2022-05 제정판)가 12년
+# 재생에서 통째로 빠져 있었다(#032). 테스트는 `analyze` 를 직접 불러 통과하고 있었다.
+ENACT_DATE = re.compile(r'제\s*정\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})?')
 LAW_REF = re.compile(r'「([^」]{2,60})」')
 LAW_ART = re.compile(r'([가-힣]{2,20}법(?:\s*시행령|\s*시행규칙)?)\s*제\s*(\d+)\s*조')
 
@@ -239,4 +249,26 @@ def parse(path, backend: str = 'pymupdf') -> dict:
     buchik_items = [x for x in BUCHIK_SPLIT.split(''.join(buchik)) if x.strip()]
     return {'articles': arts, 'order': order, 'buchik': ''.join(buchik), 'annex': ''.join(annex),
             'annex_lines': [nospace(l) for l in annex if nospace(l)], 'buchik_items': buchik_items,
-            'rev_no': max(revs) if revs else 0, 'laws': laws, 'law_arts': law_arts}
+            'rev_no': max(revs) if revs else 0, 'laws': laws, 'law_arts': law_arts,
+            'revised_on': revised_on(full)}
+
+
+def revised_on(full_text: str) -> str:
+    """머리말 개정 이력의 **마지막 개정일** -> 'YYYY-MM-DD'. 못 찾으면 ''.
+
+    차수가 가장 큰 항목의 날짜를 쓴다 — 머리말에 제정부터 순서대로 적혀 있지만 줄 나눔이
+    흔들려 '마지막 줄'로는 못 가린다(#001의 머리말 노이즈). 일(日)이 빠진 판은 1일로 둔다.
+
+    **왜 필요한가**: 파일명은 `(2024년도 12월 개정)`처럼 **월까지만** 알려 준다. 갈래 B를
+    '내규가 바뀐 날'에 돌리려면(flow 2) 정확한 날짜가 있어야 한다. 계획서 §3이 이 값을
+    `reg_versions.revised_on` 으로 두라고 적어 뒀고, 정답표의 `kic_revised_on` 과 맞춰 검증한다.
+    """
+    found = REV_DATE.findall(full_text or '')
+    if found:
+        n, y, m, d = max(found, key=lambda x: int(x[0]))
+        return f'{y}-{int(m):02d}-{int(d or 1):02d}'
+    enact = ENACT_DATE.search(full_text or '')      # 제정판 (개정 이력이 없다)
+    if enact:
+        y, m, d = enact.groups()
+        return f'{y}-{int(m):02d}-{int(d or 1):02d}'
+    return ''

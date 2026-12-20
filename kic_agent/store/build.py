@@ -38,9 +38,14 @@ def load_regulation_versions(conn: sqlite3.Connection) -> int:
         for ver, pdf in sorted((version_date(p.name), p) for p in folder.glob('*.pdf')
                                if version_date(p.name)):
             parsed = parse(pdf)
+            # revised_on = PDF 머리말의 마지막 개정일(계획서 §3). 파일명은 월까지만 알려 주므로
+            # 갈래 B를 '내규가 바뀐 날'에 돌리려면(flow 2) 이 값이 있어야 한다.
+            # 정답표의 kic_revised_on 15건과 전부 일치하는 것을 확인했다(#029).
             conn.execute('INSERT OR REPLACE INTO reg_versions '
-                         '(reg_id, version_date, rev_no, file) VALUES (?, ?, ?, ?)',
-                         (reg_id, ver, parsed['rev_no'], pdf.name))
+                         '(reg_id, version_date, revised_on, rev_no, file) '
+                         'VALUES (?, ?, ?, ?, ?)',
+                         (reg_id, ver, parsed.get('revised_on') or None,
+                          parsed['rev_no'], pdf.name))
             rows = []
             for key in parsed['order']:
                 art = parsed['articles'][key]
@@ -65,9 +70,13 @@ def load_law_pool(conn: sqlite3.Connection) -> int:
 
 def load_law_versions(conn: sqlite3.Connection) -> int:
     n = 0
-    for folder in sorted(p for p in config.LAW_DIR.iterdir() if p.is_dir() and p.name != 'raw'):
+    for folder in sorted(p for p in config.LAW_DIR.iterdir()
+                         if p.is_dir() and p.name not in config.NON_LAW_DIRS):
         for path in sorted(folder.glob('*.json')):
-            v = law_json.load(path)
+            try:
+                v = law_json.load(path)
+            except (KeyError, ValueError):
+                continue        # 법령 본문이 아닌 응답 — 폴더 이름으로 걸러도 남는 것 대비
             if not v.law_id:
                 continue
             conn.execute('INSERT OR IGNORE INTO laws (law_id, name, short_name, ministry, kind) '

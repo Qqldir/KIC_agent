@@ -33,11 +33,16 @@ class UnitChange:
     new: LawUnit | None = None
 
     @property
+    def tidy_kind(self) -> str | None:
+        """정비 종류 -> None(실질 변경) / '자구 정비' / '인용 주소 정비'(B18). 신설·삭제는 None."""
+        if self.kind != 'modified' or not (self.old and self.new):
+            return None
+        return norms.tidy_kind(self.old.body, self.new.body)
+
+    @property
     def tidy_only(self) -> bool:
         """자구 정비뿐인가 (계획서 §4.8-2). 신설·삭제는 아니다."""
-        if self.kind != 'modified' or not (self.old and self.new):
-            return False
-        return norms.tidy_only(self.old.body, self.new.body)
+        return self.tidy_kind is not None
 
     @property
     def norm_diff(self) -> norms.NormDiff:
@@ -197,12 +202,76 @@ def promulgated_on(date: str, law_names: list[str] | None = None) -> list[LawCha
     return out
 
 
+@dataclass
+class RegChange:
+    """KIC 내규 한 버전의 개정. 갈래 B(flow 2)의 입력이다."""
+    reg_id: str
+    version: str                    # 'YYYY-MM' (그 버전)
+    revised_on: str                 # 'YYYY-MM-DD' (PDF 머리말 마지막 개정일)
+    prev_version: str | None
+    articles: list[str] = field(default_factory=list)   # 바뀐·신설된 조문 키
+
+    def summary(self) -> str:
+        from .. import config
+        name = config.REGULATIONS.get(self.reg_id, {}).get('name', self.reg_id)
+        where = (f'{len(self.articles)}개 조문 변경' if self.articles
+                 else '바뀐 조문을 가리지 못함')
+        return (f'{name} {self.version}판 개정 {self.revised_on} '
+                f'(직전 {self.prev_version or "없음"}): {where}')
+
+
+def reg_revised_on(conn, day: str) -> list[RegChange]:
+    """그날 **개정된 KIC 내규** -> [RegChange]. 갈래 B(flow 2)의 입구다.
+
+    감지 기준은 `reg_versions.revised_on` (PDF 머리말의 마지막 개정일)이다. 파일명은
+    `(2024년도 12월 개정)`처럼 월까지만 알려 주므로 날짜로 트리거를 걸 수 없다(#029).
+
+    **운영에서는 ALIO 최종수정일 감시가 필요하다**(`sources/alio.py`, 미구현). 재생에서는
+    받아 둔 PDF의 개정일이 곧 '그날 내규가 바뀌었다'는 사실이므로 이것으로 충분하다.
+
+    바뀐 조문은 직전 버전과 조문 단위로 비교해 가린다 — 갈래 B가 그 조문만 점검하도록
+    해서 '안 바뀐 조문까지 다 점검하는' 낭비를 막는다(`b_reg_change.analyze(articles=…)`).
+    """
+    from .. import config
+    from ..parse.regulation_pdf import parse as law_or_reg_parse
+    from . import reg_diff
+    rows = conn.execute(
+        'SELECT reg_id, version_date, revised_on FROM reg_versions '
+        'WHERE revised_on = ? ORDER BY reg_id', (day,)).fetchall()
+    out = []
+    for r in rows:
+        reg_id, version = r['reg_id'], r['version_date']
+        prev = conn.execute(
+            'SELECT version_date FROM reg_versions WHERE reg_id = ? AND version_date < ? '
+            'ORDER BY version_date DESC LIMIT 1', (reg_id, version)).fetchone()
+        prev_version = prev['version_date'] if prev else None
+        articles: list[str] = []
+        if prev_version:
+            files = {r['version_date']: r['file'] for r in conn.execute(
+                'SELECT version_date, file FROM reg_versions WHERE reg_id = ? '
+                'AND version_date IN (?, ?)', (reg_id, prev_version, version))}
+            folder = config.DATA / reg_id
+            try:
+                old = law_or_reg_parse(folder / files[prev_version])
+                new = law_or_reg_parse(folder / files[version])
+                diff = reg_diff.compare(old, new)
+                # `modified`(=real+minor)는 (구 키, 신 키, 변경률) 튜플이다. 신 키를 쓴다.
+                articles = sorted({kn for kn, *_ in
+                                   ((m[1], m) for m in diff['real'] + diff['minor'])}
+                                  | set(diff['added']))
+            except (KeyError, OSError):
+                articles = []
+        out.append(RegChange(reg_id=reg_id, version=version, revised_on=r['revised_on'],
+                             prev_version=prev_version, articles=articles))
+    return out
+
+
 def known_laws() -> list[str]:
     """data/law/ 에 버전을 받아 둔 법령명 목록 (폴더 이름이 아니라 본문의 법령명)."""
     from .. import config
     names = []
     for folder in sorted(p for p in config.LAW_DIR.iterdir()
-                         if p.is_dir() and p.name not in {'raw', '_other'}):
+                         if p.is_dir() and p.name not in config.NON_LAW_DIRS | {'_other'}):
         files = sorted(folder.glob('*.json'))
         if files:
             names.append(law_json.load(files[-1]).name or folder.name)

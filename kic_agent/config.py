@@ -24,6 +24,15 @@ BRIEFINGS = ANALYSIS / 'briefings'      # 일일 브리핑 (계획서 §4.12)
 # data/ 안에서 '규정 버전 PDF 폴더'가 아닌 것 (revision_diff v2.4의 EXCLUDE)
 NON_REG_DIRS = {'Board_minutes', 'law'}
 
+# data/law/ 안에서 **법령 본문 폴더가 아닌 것.**
+#   raw/        목록·probe 원본 응답
+#   delegated/  lsDelegated 위임·인용 응답 캐시 (#018) — 'lsDelegated' 키이고 '법령'이 없다
+#   new/        그날 공포분 캐시 (#016) — 날짜 하위 폴더 + list.json
+#   _other/     법령명이 달라 걸러낸 본문 (#004) — 본문이긴 하나 대상 법령이 아니다
+# 이것을 안 거르면 `store.build --reset` 이 KeyError('법령') 로 죽는다. #018에서 delegated/ 가
+# 생긴 뒤 재적재를 한 번도 안 해 #030까지 드러나지 않았다.
+NON_LAW_DIRS = {'raw', 'delegated', 'new'}
+
 LAW_POOL = ROOT / 'config' / 'law_pool.json'   # 분야별 후보 법령 풀 + 법령명 어휘 (§4.6)
 
 # 규정 폴더 이름 → 규정명·분야. 분야는 의미 검색의 후보 법령 풀을 고르는 데 쓴다(계획서 §4.6).
@@ -36,6 +45,20 @@ REGULATIONS: dict[str, dict[str, str]] = {
     'security_rule': {'name': '보안세칙', 'field': '보안'},
     'vacation_rule': {'name': '휴가세칙', 'field': '인사노무'},
     'work_assign_rule': {'name': '업무분장세칙', 'field': '지배구조'},
+}
+
+# 규정 소관부서 → 영향 보고서를 어느 부서에 보낼지 정하는 라우팅 (#003, brief.py).
+#
+# **이사회 회의록에서 확인된 것만 넣는다.** #003이 2년치 회의록 30회분에서 가린 것은 세 가지다 —
+# 준법지원실(내부통제기준·윤리행동강령·이해충돌 운영세칙), 경영기획실(직제규정),
+# 인사실(취업규칙·보수규정 — 둘 다 받아 둔 PDF가 없다).
+# 나머지는 **세칙급이라 이사회에 올라오지 않아** 회의록으로 추적할 수 없다(#003의 핵심 관찰).
+# 짐작해 채우지 않고 비워 둔다 — 브리핑에 '미확인'으로 나오는 것이 '틀린 부서로 보내기'보다 낫다.
+# 업무분장세칙에 부서별 분장업무가 있어 자동으로 만들 수 있다(#003 다음 단계, 미구현).
+REG_DEPT: dict[str, str] = {
+    'inner_control_stand': '준법지원실',
+    'conflict_prevention_rule': '준법지원실',
+    'organization_rule': '경영기획실',
 }
 
 # KIC 내규 이름 → reg_id (받아 둔 PDF가 없으면 None).

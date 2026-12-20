@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from .. import config
@@ -168,7 +169,18 @@ def _flatten(value) -> str:
 
 
 def load(path) -> LawVersion:
-    path = Path(path)
+    """법령 버전 JSON -> LawVersion. **최근 것 몇 개는 메모리에 둔다** (B21, #026).
+
+    재생·정합성 점검은 같은 버전을 연달아 여러 번 읽는다. 자본시장법 시행령은 버전당 2.8MB라
+    파싱 비용이 크고, 갈래 B 시간의 81~91%가 이 함수였다. 캐시 크기를 작게 둔 이유는
+    이 PC가 RAM 8GB라서다 — 버전 하나가 수십 MB로 펼쳐지므로 넉넉히 잡으면 메모리가 터진다.
+    """
+    return _load_cached(str(Path(path)))
+
+
+@lru_cache(maxsize=12)
+def _load_cached(path_str: str) -> LawVersion:
+    path = Path(path_str)
     data = json.loads(path.read_text(encoding='utf-8'))['법령']
     info = data['기본정보']
     units: list[LawUnit] = []
