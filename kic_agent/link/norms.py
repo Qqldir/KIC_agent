@@ -42,6 +42,39 @@ def normalize_terms(text: str) -> str:
     return re.sub(r'\s+', ' ', out).strip()
 
 
+# ---------- 조사 고르기 (판정 이유 문장용) ----------
+# 숫자를 한글로 읽었을 때 종성이 있는지. '31' -> '삼십일'(ㄹ), '32' -> '삼십이'(없음).
+_DIGIT_JONG = {'0': True, '1': True, '3': True, '6': True, '7': True, '8': True,
+               '2': False, '4': False, '5': False, '9': False}
+
+
+def has_final(word: str) -> bool:
+    """마지막 글자에 종성이 있나. 조사를 고르는 데 쓴다."""
+    for ch in reversed(word or ''):
+        if '가' <= ch <= '힣':
+            return (ord(ch) - 0xAC00) % 28 != 0
+        if ch.isdigit():
+            return _DIGIT_JONG[ch]
+        if ch.isalnum():
+            return False
+    return False
+
+
+def particle(word: str, pair: str = '을를') -> str:
+    """끝 글자에 맞는 조사 -> `word + particle(word)`.
+
+    `pair` 는 **(종성 있을 때, 없을 때)** 순서다: '을를'·'이가'·'은는'·'과와'·'으로/로'.
+    판정 이유가 브리핑에 그대로 실리므로(계획서 §4.12) 조사가 어긋나면 눈에 띈다 —
+    `제20조 제5항가 바뀌어`·`한국투자공사법률를 인용한다` 가 그렇게 나왔다(#028).
+    """
+    return pair[0] if has_final(word) else pair[1]
+
+
+def josa(word: str, pair: str = '을를') -> str:
+    """`word` 에 맞는 조사를 붙여 돌려준다."""
+    return f'{word}{particle(word, pair)}'
+
+
 # ---------- 규범 요소 ----------
 # 나이: '만 8세 이하', '8세 이하', '5세 이하'. '만'은 붙었다 없었다 한다(KIC는 '만 8세', 법령은 '8세').
 AGE = re.compile(r'(?:만\s*)?(\d+)\s*세\s*(이하|이상|미만|초과)')
@@ -167,21 +200,68 @@ TIDY_PAIRS.sort(key=lambda p: -len(p[0]))
 PARTICLES = [('으로', '로'), ('을', '를'), ('과', '와'), ('가', '이'), ('는', '은')]
 
 
-def tidy_only(old: str, new: str) -> bool:
-    """두 문구의 차이가 자구 정비뿐인가.
+# 인용 주소. '제178조', '제64조제2항제1호', '제11조의2제3항' 같은 표기를 한 덩이로 잡는다.
+CITATION = re.compile(r'제\d+조(?:의\d+)?(?:제\d+항)?(?:제\d+호)?(?:제\d+목)?')
+_CITE_SLOT = '\x00'
+
+
+def citation_refined_only(old: str, new: str) -> bool:
+    """두 문구의 차이가 **인용 주소가 더 구체화된 것뿐**인가 (B18, #025).
+
+    법령이 어떤 조문을 항·호로 재편하면, 그 조문을 인용하던 다른 조문들의 **주소 표기가 함께
+    바뀐다.** 가리키는 내용은 그대로이고 번지만 정밀해진 것이라 인용하는 쪽에는 실질 변경이 아니다.
+
+    실제로 본 것(#025): 자본시장법 시행령 2019-08-20 일부개정에서 제64조제2항제1호의 차이가
+    **`제178조에 따른` -> `제178조제1항제1호에 따른` 하나뿐**이었고(나머지는 바이트까지 같다),
+    같은 개정에서 **제178조가 재편됐다**(제1항 제3·4호 삭제, '각 호의 구분에 따른' 구조로).
+    이걸 실질 변경으로 보아 KIC 내부통제기준 제20조에 `needs_change` 를 냈다 — 12년 재생의
+    유일한 오탐이었다(#023). KIC 제20조 문구는 7개 버전(2016-07~2026-09) 내내 그대로다.
+
+    **번호가 서로 다른 인용은 걸러진다.** `법 제2조제6호` -> `법 제2조제3호` 처럼 다른 곳을
+    가리키게 바뀐 것은 실질 변경이다(G6의 핵심). 한쪽이 다른 쪽의 **앞부분일 때만** 주소 정비로 본다.
+    """
+    a, b = tidy_form(old), tidy_form(new)
+    ca, cb = CITATION.findall(a), CITATION.findall(b)
+    if len(ca) != len(cb):
+        return False
+    # 인용을 모두 같은 자리표로 바꿨을 때 나머지 글이 똑같아야 한다
+    if CITATION.sub(_CITE_SLOT, a) != CITATION.sub(_CITE_SLOT, b):
+        return False
+    changed = 0
+    for x, y in zip(ca, cb):
+        if x == y:
+            continue
+        if not (y.startswith(x) or x.startswith(y)):
+            return False          # 다른 곳을 가리킨다 — 실질 변경
+        changed += 1
+    return changed > 0
+
+
+def tidy_kind(old: str, new: str) -> str | None:
+    """두 문구의 차이가 무엇인가 -> None(실질 변경) / '자구 정비' / '인용 주소 정비'.
 
     세 단계로 같은 모양을 만든 뒤 비교한다.
-      1 규범 요소(수치)가 달라지면 바로 False — 숫자가 바뀌면 자구 정비가 아니다.
+      1 규범 요소(수치)가 달라지면 바로 None — 숫자가 바뀌면 자구 정비가 아니다.
       2 `<개정 …>` 표시를 떼고 용어 사전(TERM_MAP)을 적용한다.
         복무규정 제20조④ 2024-07-02 개정이 `받을 수 있다` -> `사용할 수 있다` 하나였는데
         정비 사전에만 의존해 실질 변경으로 봤다(#013). 양태가 같은 동의 표현은 사전이 흡수한다.
-        양태 자체가 바뀌면(`할 수 있다` <-> `하여야 한다`) 사전을 지나도 달라서 False가 된다.
+        양태 자체가 바뀌면(`할 수 있다` <-> `하여야 한다`) 사전을 지나도 달라서 None이 된다.
       3 정비 사전(TIDY_PAIRS)·조사(PARTICLES)와 공백·문장부호를 지운다.
+      4 그래도 다르면 **인용 주소 정비**인지 본다(B18).
     """
     diff = compare(old, new, quantities_only=True)
     if diff.only_a or diff.only_b:
-        return False
-    return tidy_form(old) == tidy_form(new)
+        return None
+    if tidy_form(old) == tidy_form(new):
+        return '자구 정비'
+    if citation_refined_only(old, new):
+        return '인용 주소 정비'
+    return None
+
+
+def tidy_only(old: str, new: str) -> bool:
+    """두 문구의 차이가 자구 정비(또는 인용 주소 정비)뿐인가."""
+    return tidy_kind(old, new) is not None
 
 
 def tidy_form(s: str) -> str:
