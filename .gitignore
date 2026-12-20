@@ -12,6 +12,9 @@ data/law/raw/*
 # LLM 응답 디스크 캐시 (계획서 §6)
 analysis/llm_cache/
 
+# 법령 전문 복합명사 집계 캐시 (B17). 내용 해시 키라 재현 가능하다.
+analysis/term_cache/
+
 # SQLite 부산물. data/kic.db 자체는 스키마 스크립트로 다시 만든다.
 data/kic.db
 *.db-journal
@@ -23,3 +26,18 @@ data/kic.db
 
 # 법제처 위임·인용 응답 캐시 (법령당 1개, 수십 MB). 재현은 API 재호출.
 data/law/delegated/
+
+# 일일 브리핑 재생 산출물 (#028). 12년 재생이면 490개 파일 2.2MB이고 코드·자료에서 그대로
+# 다시 만들 수 있다. 대표 샘플만 analysis/briefing_sample/ 에 두고 커밋한다.
+#   python -m kic_agent.brief 2015-01-01 2026-12-31
+analysis/briefings/
+
+# 데모 사이트 생성물 (#034). 299쪽 2.1MB이고 브리핑에서 그대로 다시 만든다.
+#   python scripts/build_site.py
+# **GitHub Pages로 올리기로 하면 이 줄을 지워야 한다** (Pages는 커밋된 파일만 낸다).
+# Netlify·Vercel 업로드나 사내 웹서버는 커밋이 필요 없다. web/DEPLOY.md §2 참고.
+site/
+
+# 매일 실행 로그 (#034). 기계마다 다르고 계속 늘어난다.
+analysis/daily.log
+analysis/daily.stdout.log
