@@ -44,3 +44,14 @@ analysis/daily.stdout.log
 # 저장소를 공개로 돌리면 **git 히스토리에서 못 지운다.** 넣고 싶으면: git add -f REMOTE.md
 # (비공개 유지나 Collaborator 초대 방식이면 넣어도 된다. TODO.md T2 참고)
 REMOTE.md
+
+# Windows 탐색기가 만드는 폴더 설정 파일
+desktop.ini
+
+# KIC 기업 CI 원본 (#039). **공개 저장소에 두지 않는다.**
+# ALIO 공시 문서(내규·회의록)와 성격이 다르다 — 이쪽은 공개 창구에 올라온 '정보'가 아니라
+# 기관의 **상표·브랜드 자산**이고, .ai 는 편집 가능한 원본이다. 재배포 가능 여부를 따로 확인하기
+# 전에는 올리지 않는다. 화면(web/app.html)은 자체 서비스 로고를 base64 로 품고 있어 필요 없다.
+web/KIC CI_*.jpg
+web/*시그니춰*.ai
+web/*시그니춰*.jpg

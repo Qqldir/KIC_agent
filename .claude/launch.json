@@ -6,6 +6,19 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8099", "--directory", "site"],
       "port": 8099
+    },
+    {
+      "name": "web-ui",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8098", "--directory", "web"],
+      "port": 8098
+    },
+    {
+      "name": "web-app",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8097", "--directory", "web"],
+      "port": 8097,
+      "url": "http://localhost:8097"
     }
   ]
 }

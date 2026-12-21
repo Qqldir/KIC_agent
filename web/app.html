@@ -1,0 +1,1955 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내부규정 수정 지침서</title>
+<!--
+  내부규정 수정 지침서 — SaaS 화면 프로토타입 (2차)
+  목적 : 예선 기획서(KIC_AI_기획서_동그라미의 꿈.pdf)의 서비스를 실제 운영 화면으로 옮기기 전,
+         레이아웃·흐름·상태 전이를 합의하기 위한 단일 HTML 목업. React/Wasp 이관의 기준이 된다.
+  사용법 : 파일을 브라우저로 그대로 연다. 빌드·서버·외부 요청 0건.
+  입력 : 없음(아래 DB 상수에 실측 데이터를 박아 둠. 출처는 analysis/briefings/*.md)
+  출력 : 화면. '검토 완료' 버튼은 메모리 상태만 바꾼다(새로고침하면 되돌아감).
+
+  구성 : 왼쪽 아이콘 레일 + 본문. 구분선 위는 **운영**, 아래는 **기술**이다.
+         운영 | 홈 · 일일 브리핑 · 법률 변경(목록·상세) · 내규 판단 · 수정 현황
+         기술 | 법률-내규 관계 · 기술 스펙 · 운영-관리
+
+  2026-12-21 2차 (#039) — 만들어 둔 기능에 맞춰 넓혔다:
+    · 일일 브리핑   파이프라인의 산출물 그 자체. 297일 중 조치가 필요한 18일을 실측값으로 싣는다
+    · 기술 스펙     운영 화면과 분리. 심사·인계용. '측정해서 골랐다'는 근거표가 핵심
+    · 근거 경로     마디 수를 고정하지 않는다 — 위임 사슬은 중간 마디가 끼어든다(chainBlock)
+    · 원문 대조 배지 인용문마다 verify.py 의 결과를 보인다. 별표 추출값은 **다른 배지**를 쓴다
+                    (원문 인용이 아니라 자동 대조를 건너뛰므로, 같은 배지를 달면 거짓이 된다)
+
+  숫자는 전부 실측이다. 지어낸 값을 넣지 않는다 — 심사에서 가장 먼저 깨지는 자리다.
+-->
+<style>
+:root{
+  --ink:#171c26; --fg:#273040; --mut:#7a7a7a; --faint:#9e9e9e;
+  --line:#e2e2e2; --line2:#ededed; --bg:#ebeff5; --card:#fff;
+  /* 바탕 — 섹션(레일·상단바·본문)이 이 위에 카드처럼 떠 있다 */
+  --page:#dfe5ee; --gap:12px;
+  --rail:#15181f; --rail-fg:#8e96a6; --rail-on:#fff;
+  --brand:#3d5afe; --brand-soft:#eef1ff; --brand-ink:#2440d8;
+  --red:#d64545; --red-soft:#fdeded; --green:#13825a; --green-soft:#e6f6ef;
+  --amber:#9a6a00; --amber-soft:#fdf3e0; --grey-soft:#efefef;
+  --shadow:0 1px 2px rgba(16,24,40,.05); --shadow-lg:0 6px 24px rgba(16,24,40,.08);
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--fg);-webkit-font-smoothing:antialiased;
+  font:14.5px/1.62 "Pretendard",-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","맑은 고딕",sans-serif}
+button{font:inherit}
+a{color:var(--brand-ink);text-decoration:none}
+
+/* ─────────── 레이아웃 — 섹션을 바탕 위에 띄운다 ─────────── */
+.app{display:grid;grid-template-columns:84px 1fr;gap:var(--gap);padding:var(--gap);
+  min-height:100%;align-items:start}
+
+/* ─────────── 왼쪽 아이콘 레일 ─────────── */
+.rail{background:var(--rail);display:flex;flex-direction:column;align-items:center;
+  padding:14px 8px 16px;gap:4px;position:sticky;top:var(--gap);
+  height:calc(100vh - var(--gap)*2);border-radius:12px;
+  box-shadow:0 6px 20px rgba(16,24,40,.14)}
+.brand{width:44px;height:44px;border-radius:9px;margin-bottom:14px;flex:none;cursor:pointer;
+  object-fit:cover;display:block;background:#dbe6f1;
+  box-shadow:0 2px 10px rgba(16,24,40,.35)}
+.rail .item{all:unset;cursor:pointer;width:68px;padding:9px 2px 7px;border-radius:9px;
+  display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--rail-fg);
+  text-align:center;transition:background .12s,color .12s}
+.rail .item:hover{background:rgba(255,255,255,.07);color:#cdd4e0}
+.rail .item[aria-current="page"]{background:rgba(255,255,255,.12);color:var(--rail-on)}
+.rail .item[aria-current="page"] svg{stroke:var(--rail-on)}
+.rail .item svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.6;
+  stroke-linecap:round;stroke-linejoin:round}
+.rail .item span{font-size:10.5px;line-height:1.25;font-weight:600;letter-spacing:-.02em;
+  word-break:keep-all}
+.rail hr{width:40px;border:0;border-top:1px solid rgba(255,255,255,.14);margin:9px 0}
+.rail .me{margin-top:auto;width:34px;height:34px;border-radius:50%;background:#333a49;color:#cfd6e4;
+  display:grid;place-items:center;font-size:12px;font-weight:700}
+
+/* ─────────── 본문 — 상단바와 본문이 각각 떠 있는 섹션 ─────────── */
+main{min-width:0;display:flex;flex-direction:column;gap:var(--gap)}
+.topbar{position:sticky;top:var(--gap);z-index:5;background:rgba(255,255,255,.92);
+  backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;
+  box-shadow:var(--shadow);padding:12px 22px;display:flex;align-items:center;gap:14px}
+.topbar .svc{font-size:13.5px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+.topbar .svc small{display:block;font-weight:500;font-size:11px;color:var(--mut);letter-spacing:0}
+.topbar .sp{flex:1}
+.search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);
+  border-radius:8px;padding:7px 12px;width:min(360px,34vw)}
+.search input{all:unset;flex:1;font-size:13px;color:var(--fg)}
+.search svg{width:15px;height:15px;stroke:var(--faint);fill:none;stroke-width:1.8}
+.chipdate{font-size:12px;color:var(--mut);background:#fff;border:1px solid var(--line);
+  border-radius:8px;padding:6px 11px;white-space:nowrap}
+.wrap{background:var(--bg);border:1px solid var(--line);border-radius:12px;
+  box-shadow:var(--shadow);padding:24px 26px 32px;min-height:calc(100vh - 108px)}
+.crumb{font-size:12px;color:var(--mut);margin-bottom:5px}
+.crumb b{color:var(--fg);font-weight:600}
+h1{font-size:25px;margin:0;letter-spacing:-.03em;color:var(--ink)}
+.lead{color:var(--mut);font-size:13px;margin:5px 0 0}
+.pagehd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}
+
+/* ─────────── 공통 조각 ─────────── */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);padding:18px 20px}
+.card>h3{margin:0 0 3px;font-size:14.5px;font-weight:700;color:var(--ink)}
+.card>h3+.sub{color:var(--mut);font-size:12.5px;margin:0 0 14px}
+.grid{display:grid;gap:16px}
+
+/* KPI 4종 — 같은 y좌표 */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:17px 19px;
+  box-shadow:var(--shadow);position:relative;overflow:hidden}
+.kpi .l{color:var(--mut);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px}
+.kpi .l i{width:7px;height:7px;border-radius:50%;background:var(--brand);display:block;flex:none}
+.kpi .n{font-size:33px;font-weight:800;letter-spacing:-.035em;line-height:1.15;margin-top:8px;
+  color:var(--ink);font-variant-numeric:tabular-nums}
+.kpi .n em{font-style:normal;font-size:14px;font-weight:600;color:var(--mut);margin-left:4px}
+.kpi .d{color:var(--faint);font-size:11.5px;margin-top:4px}
+.kpi.k-red .l i{background:var(--red)} .kpi.k-amber .l i{background:#e2a33a}
+.kpi.k-green .l i{background:var(--green)} .kpi.k-grey .l i{background:#9e9e9e}
+.kpi.k-red .n{color:var(--red)}
+
+/* 태그 */
+.tag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;
+  font-size:11.5px;font-weight:700;white-space:nowrap;line-height:1.5}
+.tag::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.75}
+.tag.plain::before{display:none}
+.t-red{background:var(--red-soft);color:#b3312f} .t-green{background:var(--green-soft);color:var(--green)}
+.t-amber{background:var(--amber-soft);color:var(--amber)} .t-blue{background:var(--brand-soft);color:var(--brand-ink)}
+.t-grey{background:var(--grey-soft);color:#6a6a6a}
+
+/* 버튼 */
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:8px 15px;
+  border-radius:9px;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fff;
+  color:#4c4c4c;transition:background .12s}
+.btn:hover{background:#f1f1f1}
+.btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.pri:hover{background:var(--brand-ink)}
+.btn.sm{padding:6px 11px;font-size:12px;border-radius:8px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
+.btn.ghost:hover{background:#ededed}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--mut)} .small{font-size:12.5px} .mono{font-variant-numeric:tabular-nums}
+
+/* 필터 줄 */
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 0 14px}
+.fgroup{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);
+  border-radius:8px;padding:5px 6px 5px 11px}
+.fgroup>label{font-size:11.5px;color:var(--mut);font-weight:600}
+.fgroup .opts{display:flex;gap:3px}
+.fgroup .opts button{all:unset;cursor:pointer;font-size:12px;padding:4px 10px;border-radius:6px;
+  color:#5f5f5f;font-weight:600}
+.fgroup .opts button:hover{background:#f0f0f0}
+.fgroup .opts button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.fcount{margin-left:auto;font-size:12.5px;color:var(--mut)}
+
+/* 표 */
+.tablecard{background:#fff;border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);overflow:hidden}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:900px}
+th,td{padding:12px 14px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line2)}
+thead th{background:#fafafa;color:var(--mut);font-weight:600;font-size:11.5px;white-space:nowrap;
+  border-bottom:1px solid var(--line);letter-spacing:.01em}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f7f7f7}
+tbody tr:last-child td{border-bottom:0}
+td.name{font-weight:700;color:var(--ink);letter-spacing:-.01em}
+td.name .sub{display:block;font-weight:500;font-size:11.5px;color:var(--faint);margin-top:2px}
+td.date{white-space:nowrap;font-variant-numeric:tabular-nums;color:#59595980;color:#595959}
+td.sum{color:#595959;max-width:330px}
+.empty{padding:46px 20px;text-align:center;color:var(--mut);font-size:13px}
+
+/* 상세 */
+.detailhd{display:flex;align-items:flex-start;gap:14px;justify-content:space-between;margin-bottom:18px}
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:9px 22px;margin:0}
+dl.kv dt{color:var(--mut);font-size:12.5px;white-space:nowrap}
+dl.kv dd{margin:0;font-size:13.5px;color:var(--fg)}
+.chain{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;margin:4px 0 0}
+.chain .node{background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 10px;
+  font-weight:600;color:var(--ink);word-break:keep-all}
+.chain .node.kic{background:var(--brand-soft);border-color:#d7ddff;color:var(--brand-ink)}
+.chain .rel{color:var(--mut);font-size:11.5px}
+/* 긴 마디 하나가 페이지를 밀지 않게 — 상자 안에서만 넘긴다.
+   '부패방지 및 국민권익위원회의 설치와 운영에 관한 법률 제27조…' 는 한 마디가 500px 가 넘는다. */
+.chain{overflow-x:auto;max-width:100%}
+/* 근거 원문 대조 배지 — 이 프로젝트의 핵심 주장을 건건이 보인다 */
+.vok{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;margin-left:6px;
+  background:var(--green-soft);color:var(--green);border-radius:20px;padding:2px 8px 2px 6px;
+  font-size:10.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.vok svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:3;
+  stroke-linecap:round;stroke-linejoin:round}
+/* 별표 추출값 — '원문 확인'과 **다른 색으로** 둔다. 같은 초록이면 같은 검증을 받은 것처럼 보인다 */
+.vsyn{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;margin-left:6px;
+  background:var(--amber-soft);color:var(--amber);border-radius:20px;padding:2px 8px 2px 6px;
+  font-size:10.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;cursor:help}
+.vsyn svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.2;
+  stroke-linecap:round}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.diff>div{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.diff h4{margin:0;padding:8px 13px;font-size:11.5px;font-weight:700;background:#fafafa;
+  border-bottom:1px solid var(--line);color:var(--mut)}
+.diff .body{padding:13px 15px;font-size:12.8px;line-height:1.85;color:#4d4d4d}
+.diff .old h4{background:var(--red-soft);color:#b3312f;border-color:#f6d9d9}
+.diff .new h4{background:var(--green-soft);color:var(--green);border-color:#cfeadf}
+mark{background:#fff2b8;padding:0 3px;border-radius:3px;color:inherit}
+mark.del{background:#ffdcd8;text-decoration:line-through}
+blockquote{margin:8px 0 0;padding:11px 14px;background:#f7f7f7;border-left:3px solid var(--line);
+  font-size:12.8px;line-height:1.8;border-radius:0 8px 8px 0;color:#4d4d4d}
+.impact{border:1px solid var(--line);border-radius:9px;padding:15px 17px;margin-top:12px;
+  background:#fff}
+.impact+.impact{margin-top:12px}
+.impact .ih{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.impact .ih b{font-size:14px;color:var(--ink);letter-spacing:-.01em}
+.impact .reason{font-size:12.8px;color:#595959;margin:9px 0 0;line-height:1.75}
+.elem{display:inline-block;background:var(--grey-soft);border-radius:6px;padding:1px 7px;
+  font-size:11.5px;font-weight:600;color:#5e5e5e;margin:0 3px 3px 0;font-variant-numeric:tabular-nums}
+.elem.add{background:var(--green-soft);color:var(--green)}
+.elem.gone{background:var(--red-soft);color:#b3312f}
+
+/* 하단 2열 — AI 추천 / 코멘트 */
+.bottom2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.ai{background:linear-gradient(180deg,#fbfcff,#fff);border:1px solid #dfe5ff}
+.ai h3{display:flex;align-items:center;gap:8px}
+.ai .badge{font-size:10.5px;font-weight:800;background:var(--brand);color:#fff;border-radius:6px;
+  padding:2px 7px;letter-spacing:.02em}
+.ai pre{margin:10px 0 0;padding:14px 16px;background:#161b26;color:#dce5f3;border-radius:8px;
+  font-size:12.2px;line-height:1.8;overflow-x:auto;white-space:pre-wrap;word-break:break-all;
+  font-family:ui-monospace,SFMono-Regular,Consolas,"D2Coding",monospace}
+/* 카드 안의 일반 pre (기술 스펙의 파이프라인 그림).
+   **제 안에서만 가로로 넘겨야 한다** — 기본값이면 긴 줄이 페이지 전체를 밀어 버린다. */
+.card>pre{margin:10px 0 0;padding:14px 16px;background:#f7f8fa;border:1px solid var(--line);
+  border-radius:8px;font-size:12.2px;line-height:1.75;overflow-x:auto;max-width:100%;
+  font-family:ui-monospace,SFMono-Regular,Consolas,"D2Coding",monospace;color:#39414f}
+/* 좁아지면 저절로 한 줄로 — 1fr 1fr 로 못 박으면 글자가 한 자씩 쪼개진다 */
+.g2{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.ai .vals{display:grid;gap:7px;margin:12px 0 0}
+.ai .vals .v{display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:center;font-size:12.8px}
+.ai .vals .v span{color:var(--mut);font-size:12px}
+.ai .warn{font-size:11.8px;color:var(--mut);margin-top:12px;padding-top:11px;
+  border-top:1px dashed var(--line);line-height:1.7}
+textarea{width:100%;font:inherit;font-size:13.5px;padding:12px 14px;border:1px solid var(--line);
+  border-radius:8px;resize:vertical;line-height:1.75;background:#fff;color:var(--fg);min-height:150px}
+textarea:focus{outline:2px solid var(--brand-soft);border-color:#c3cdfb}
+.cmt{padding:11px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.cmt:first-of-type{padding-top:0}
+.cmt .meta{font-size:11.5px;color:var(--mut);margin-bottom:3px}
+.cmt .meta b{color:var(--fg);font-weight:700}
+.actionbar{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:18px;
+  padding:15px 20px;background:#fff;border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow)}
+.actionbar .st{margin-right:auto;font-size:12.5px;color:var(--mut)}
+
+/* 홈 */
+.g-home{grid-template-columns:1.5fr 1fr}
+.todo{margin:0;padding:0;list-style:none}
+.todo li{padding:13px 0;border-bottom:1px solid var(--line2);cursor:pointer}
+.todo li:last-child{border-bottom:0;padding-bottom:0}
+.todo li:hover .t{color:var(--brand-ink)}
+.todo .t{font-weight:700;font-size:13.8px;color:var(--ink)}
+.todo .m{color:var(--mut);font-size:12.3px;margin-top:3px}
+.todo .r{display:flex;gap:7px;margin-top:7px;flex-wrap:wrap;align-items:center}
+.stack{display:flex;height:10px;border-radius:6px;overflow:hidden;margin:4px 0 14px}
+.stack i{display:block}
+.legend{margin:0;padding:0;list-style:none;font-size:13px}
+.legend li{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;padding:6px 0}
+.legend .sw{width:10px;height:10px;border-radius:3px}
+.legend .v{font-weight:700;font-variant-numeric:tabular-nums}
+.pipe{display:grid;gap:8px;margin-top:4px}
+.pipe .s{display:flex;align-items:center;gap:10px;font-size:12.8px;padding:8px 11px;
+  border:1px solid var(--line);border-radius:8px}
+.pipe .s b{width:17px;height:17px;border-radius:50%;background:var(--green-soft);color:var(--green);
+  display:grid;place-items:center;font-size:10px;flex:none}
+.pipe .s .tm{margin-left:auto;color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums}
+
+/* 메뉴 안 메뉴 — 상단 볼드 탭 */
+.subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.subtabs button{all:unset;cursor:pointer;padding:9px 15px;font-size:13.5px;color:var(--mut);
+  font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+.subtabs button:hover{color:var(--fg)}
+.subtabs button[aria-selected="true"]{color:var(--ink);font-weight:800;border-bottom-color:var(--ink)}
+
+/* 내규 판단 — 업로드 */
+.modeswitch{display:inline-flex;background:#ededed;border-radius:8px;padding:3px;gap:3px;margin-bottom:14px}
+.modeswitch button{all:unset;cursor:pointer;padding:7px 16px;border-radius:8px;font-size:13px;
+  font-weight:700;color:var(--mut)}
+.modeswitch button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:var(--shadow)}
+.drop{border:2px dashed #d4d4d4;border-radius:10px;padding:38px 24px;text-align:center;
+  background:#fafafa;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.drop svg{width:34px;height:34px;stroke:var(--brand);fill:none;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round}
+.drop .t{font-size:14px;font-weight:700;color:var(--ink);margin-top:10px}
+.drop .m{font-size:12.5px;color:var(--mut);margin-top:4px}
+.file{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;
+  padding:11px 14px;margin-top:12px;background:#fff;font-size:13px}
+.file .nm{font-weight:700;color:var(--ink)}
+.file .x{margin-left:auto;cursor:pointer;color:var(--faint);font-size:16px}
+.opts2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+select,input[type=date]{width:100%;font:inherit;font-size:13px;padding:9px 11px;border-radius:8px;
+  border:1px solid var(--line);background:#fff;color:var(--fg)}
+label.fl{display:block;font-size:11.5px;color:var(--mut);font-weight:600;margin-bottom:5px}
+.scorebar{height:8px;border-radius:5px;background:#ededed;overflow:hidden;margin-top:7px}
+.scorebar i{display:block;height:100%;background:var(--brand)}
+
+/* 수정 현황 */
+.hist .w{font-weight:700;color:var(--ink)}
+td.act{white-space:nowrap}
+
+/* 관계 지도 */
+.maplayout{display:grid;grid-template-columns:1fr 330px;gap:16px}
+.mapbox{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;
+  box-shadow:var(--shadow);position:relative}
+.mapbox svg{display:block;width:100%;height:560px;cursor:grab;background:
+  radial-gradient(circle at 50% 40%,#fcfcfc,#f6f6f6)}
+.mapbox svg:active{cursor:grabbing}
+.maptools{position:absolute;left:14px;top:14px;display:flex;gap:7px;align-items:center;z-index:2}
+.maptools .sb{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);
+  border-radius:8px;padding:7px 11px;box-shadow:var(--shadow)}
+.maptools input{all:unset;font-size:12.5px;width:170px;color:var(--fg)}
+.maptools .zb{background:#fff;border:1px solid var(--line);border-radius:8px;display:flex;
+  box-shadow:var(--shadow);overflow:hidden}
+.maptools .zb button{all:unset;cursor:pointer;padding:6px 11px;font-size:14px;color:#5f5f5f}
+.maptools .zb button:hover{background:#f0f0f0}
+.maplegend{position:absolute;right:14px;bottom:14px;background:rgba(255,255,255,.94);
+  border:1px solid var(--line);border-radius:8px;padding:10px 13px;font-size:11.5px;
+  box-shadow:var(--shadow);display:grid;gap:5px}
+.maplegend div{display:flex;align-items:center;gap:7px;color:#5f5f5f}
+.maplegend i{width:9px;height:9px;border-radius:50%;display:block}
+.node circle{cursor:pointer;transition:opacity .15s}
+.node text{font-size:10px;fill:#444444;pointer-events:none;font-weight:600}
+.node.rule text{fill:var(--brand-ink)}
+.dim{opacity:.13}
+.edge{stroke:#c7c7c7;fill:none}
+.edge.hi{stroke:var(--brand);stroke-width:2}
+.panel .ph{font-size:15px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.panel .rel{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line2);
+  font-size:12.5px}
+.panel .rel:last-child{border-bottom:0}
+.panel .rel .n{font-weight:600;color:var(--fg)}
+.panel .rel .t{margin-left:auto;color:var(--mut);font-size:11.5px;white-space:nowrap}
+
+/* 상세 맵(ego) */
+.ego{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);
+  overflow:hidden;position:relative}
+.ego svg{display:block;width:100%;height:430px;background:radial-gradient(circle at 50% 50%,#fcfcfc,#f3f3f3)}
+.ego .hint{position:absolute;right:13px;bottom:11px;font-size:11px;color:var(--faint)}
+.ego .en{cursor:pointer}
+.ego .en:hover circle{filter:brightness(1.1)}
+.ego .en text{font-size:11.5px;font-weight:700;fill:#3a3a3a;pointer-events:none}
+.ego .en.c text{font-size:13px;fill:var(--ink)}
+.ego .el{stroke:#c7c7c7;fill:none;stroke-width:1.4}
+.ego .el.deleg{stroke:#9e9e9e;stroke-width:2}
+.ego .elt{font-size:10px;fill:#7a7a7a;paint-order:stroke;stroke:#fff;stroke-width:3.5px;
+  stroke-linejoin:round;pointer-events:none;font-weight:600}
+.nodehd{display:flex;align-items:flex-start;gap:14px;justify-content:space-between;
+  flex-wrap:wrap;margin-bottom:16px}
+
+/* 위임 사슬 */
+.chainrow{display:grid;grid-template-columns:1fr 24px 1fr 24px 1fr;align-items:center;gap:6px;
+  padding:12px 0;border-bottom:1px solid var(--line2)}
+.chainrow:last-child{border-bottom:0}
+.chainrow .b{border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:12.5px;
+  background:#fff;word-break:keep-all}
+.chainrow .b b{display:block;font-size:13px;color:var(--ink)}
+.chainrow .b small{color:var(--mut);font-size:11px}
+.chainrow .b.r{background:var(--brand-soft);border-color:#d7ddff}
+.chainrow .ar{text-align:center;color:var(--faint);font-size:12px}
+
+/* 트리맵 */
+.treemap{position:relative;width:100%;height:230px;border-radius:9px;overflow:hidden;
+  border:1px solid var(--line);margin-top:4px}
+.treemap .cell{position:absolute;border:2px solid #fff;border-radius:6px;padding:8px 10px;
+  color:#fff;overflow:hidden;cursor:pointer;transition:filter .12s}
+.treemap .cell:hover{filter:brightness(1.12)}
+.treemap .cell b{font-size:12.5px;display:block;letter-spacing:-.02em}
+.treemap .cell span{font-size:10.5px;opacity:.85}
+
+/* 운영-관리 (설정 UI) */
+.setlayout{display:grid;grid-template-columns:200px 1fr;gap:22px;align-items:start}
+.setnav{position:sticky;top:96px;display:grid;gap:2px}
+.setnav button{all:unset;cursor:pointer;padding:8px 12px;border-radius:9px;font-size:13px;
+  color:var(--mut);font-weight:600}
+.setnav button:hover{background:#ededed;color:var(--fg)}
+.setnav button[aria-current="true"]{background:var(--ink);color:#fff}
+.setsec{margin-bottom:30px;scroll-margin-top:100px}
+.setsec h2{font-size:17px;margin:0 0 3px;color:var(--ink);letter-spacing:-.02em}
+.setsec>p{color:var(--mut);font-size:12.5px;margin:0 0 13px}
+.setrow{display:flex;align-items:center;gap:18px;padding:14px 18px;background:#fff;
+  border:1px solid var(--line);border-bottom:0;font-size:13.5px}
+.setrow:first-of-type{border-radius:var(--r) var(--r) 0 0}
+.setrow:last-of-type{border-bottom:1px solid var(--line);border-radius:0 0 var(--r) var(--r)}
+.setrow .k{min-width:0}
+.setrow .k b{display:block;font-size:13.5px;color:var(--ink);font-weight:700}
+.setrow .k span{display:block;color:var(--mut);font-size:12px;margin-top:2px;line-height:1.6}
+.setrow .v{margin-left:auto;flex:none;display:flex;align-items:center;gap:10px;
+  font-variant-numeric:tabular-nums}
+.setrow .v select{width:auto;min-width:130px}
+.sw{position:relative;width:40px;height:23px;border-radius:12px;background:#d4d4d4;cursor:pointer;
+  transition:background .15s;flex:none}
+.sw[aria-checked="true"]{background:var(--brand)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;
+  background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw[aria-checked="true"]::after{transform:translateX(17px)}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:var(--green)}
+.dot.bad{background:var(--red)} .dot.warn{background:#e2a33a}
+.logline{font-family:ui-monospace,SFMono-Regular,Consolas,"D2Coding",monospace;font-size:12px;
+  padding:7px 14px;border-bottom:1px solid var(--line2);display:flex;gap:12px;color:#595959}
+.logline:last-child{border-bottom:0}
+.logline .tm{color:var(--faint);white-space:nowrap}
+.logline.err{background:#fff8f8;color:#b3312f}
+
+/* 토스트 */
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);background:var(--ink);
+  color:#fff;padding:11px 18px;border-radius:8px;font-size:13px;font-weight:600;opacity:0;
+  pointer-events:none;transition:opacity .18s,transform .18s;box-shadow:var(--shadow-lg);z-index:50}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+.hidden{display:none!important}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.bottom2,.g-home,.diff{grid-template-columns:1fr}}
+/* 운영-관리의 200px 고정 사이드 메뉴는 좁아지면 본문을 밀어낸다 -> 위로 접는다 */
+@media(max-width:900px){.setlayout{grid-template-columns:1fr}
+  .setnav{position:static;grid-auto-flow:column;overflow-x:auto;gap:4px}
+  .setrow{flex-wrap:wrap;gap:10px}}
+@media(max-width:720px){.app{grid-template-columns:68px 1fr}.rail .item{width:56px}
+  .wrap,.topbar{padding-left:16px;padding-right:16px}.search{display:none}
+  .kpis{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ════════════════ 왼쪽 아이콘 레일 ════════════════ -->
+<nav class="rail">
+  <img class="brand" src="data:image/png;base64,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" alt="내부규정 수정 지침서" title="내부규정 수정 지침서" onclick="go('home')">
+
+  <button class="item" data-nav="home">
+    <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.8V20h14V9.8"/><path d="M9.5 20v-6h5v6"/></svg>
+    <span>홈</span></button>
+
+  <button class="item" data-nav="brief">
+    <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16"/><path d="M9 4v16"/><path d="m12.5 14 1.6 1.6 3.2-3.4"/></svg>
+    <span>일일 브리핑</span></button>
+
+  <button class="item" data-nav="law">
+    <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+    <span>법률 변경</span></button>
+
+  <button class="item" data-nav="rule">
+    <svg viewBox="0 0 24 24"><path d="M9 4h6v2.5H9z"/><path d="M15 5h3v15H6V5h3"/><path d="m9.5 13 2 2 3.5-3.5"/></svg>
+    <span>내규 판단</span></button>
+
+  <button class="item" data-nav="status">
+    <svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M14.5 5.5 17 8l-8 8-3 1 1-3z"/><path d="M13 7 16 10"/></svg>
+    <span>수정 현황</span></button>
+
+  <hr>
+
+  <button class="item" data-nav="graph">
+    <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="8.5" r="2.4"/><circle cx="11" cy="18" r="2.4"/><path d="M8 7.2 15.7 8M7.3 8.1 10 15.6M16.6 10.6 12.6 16.3"/></svg>
+    <span>법률-내규<br>관계</span></button>
+
+  <button class="item" data-nav="spec">
+    <svg viewBox="0 0 24 24"><path d="M4 18h4V9H4z"/><path d="M10 18h4V4h-4z"/><path d="M16 18h4v-6h-4z"/></svg>
+    <span>기술 스펙</span></button>
+
+  <button class="item" data-nav="ops">
+    <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.1"/><circle cx="10" cy="17" r="2.1"/></svg>
+    <span>운영-관리</span></button>
+
+  <div class="me" title="김희지 · 준법지원실">희지</div>
+</nav>
+
+<!-- ════════════════ 본문 ════════════════ -->
+<main>
+  <header class="topbar">
+    <div class="svc">내부규정 수정 지침서<small>KIC 규정 개정 영향 분석 에이전트</small></div>
+    <div class="sp"></div>
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      <input placeholder="법령·내규 조문 검색" id="q">
+    </div>
+    <div class="chipdate" id="rundate">마지막 실행 2026-12-21 07:00</div>
+  </header>
+
+  <div class="wrap" id="view"></div>
+</main>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   데이터 — analysis/briefings/*.md 의 실측값을 옮겨 적었다.
+   ═══════════════════════════════════════════════════════════════ */
+const LAWS = [
+{
+  id:'L1', name:'국가공무원 복무규정', ministry:'인사혁신처', mst:'263145', no:'대통령령 제34678호',
+  promul:'2024-07-02', effect:'2024-07-02', type:'일부개정',
+  summary:'육아시간 대상 5세 이하 → 8세 이하·초등 2학년 이하, 기간 24 → 36개월',
+  stat:'신설 10 · 변경 20(자구 5) · 삭제 4 · 별표 2곳',
+  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (상위법령 개정)', detected:'2024-07-02 07:00',
+  impacts:[
+   { verdict:'수정 필요', rule:'휴가세칙', art:'제18조(육아시간)', ver:'2024-01판',
+     rel:'준용·벤치마크', path:'manual', conf:0.85, due:'2024-07-02',
+     chain:['국가공무원 복무규정 제20조 제5항','준용·벤치마크','휴가세칙 제18조'],
+     reason:'제20조 제5항이 바뀌어 KIC 제18조(2024-01판)와 기준이 어긋난다.',
+     only_law:['age:8세이하','grade:초등학교2학년이하','period:36개월'],
+     only_kic:['age:5세이하','period:24개월'],
+     old:'⑤ <del>5세 이하</del>의 자녀가 있는 공무원은 자녀를 돌보기 위하여 <del>24개월</del>의 범위에서 1일 최대 2시간의 육아시간을 <del>받을 수 있다.</del>',
+     new:'⑤ <ins>8세 이하 또는 초등학교 2학년 이하</ins>의 자녀가 있는 공무원은 자녀를 돌보기 위하여 <ins>36개월</ins>의 범위에서 1일 최대 2시간의 육아시간을 <ins>사용할 수 있다.</ins>',
+     kic:'제18조(육아시간) 만 5세 이하의 자녀가 있는 직원에게는 자녀를 돌보기 위하여 직원당 24개월의 범위에서 1일 최대 2시간의 육아시간을 부여할 수 있다.' },
+   { verdict:'영향 없음', rule:'휴가세칙', art:'제17조(모성보호시간)', ver:'2024-01판',
+     rel:'준용·벤치마크', path:'manual', conf:0.80, due:'—',
+     chain:['국가공무원 복무규정 제20조 제4항','준용·벤치마크','휴가세칙 제17조'],
+     reason:"제20조 제4항 변경이 자구 정비뿐이다(규범 요소 수치가 그대로). '받을 수 있다 → 사용할 수 있다'. KIC 제17조에 영향 없음.",
+     only_law:[], only_kic:[] },
+   { verdict:'영향 없음', rule:'휴가세칙', art:'제12조(특별휴가)', ver:'2024-01판',
+     rel:'직접 인용', path:'citation', conf:0.95, due:'—',
+     chain:['국가공무원 복무규정 제20조 제13항','직접 인용','휴가세칙 제12조'],
+     reason:'KIC 제12조가 참조하는 제20조 제13항은 그대로다. 이번에 바뀐 곳은 제20조 제10·11·12·14·15항이다.',
+     only_law:[], only_kic:[] }
+  ],
+  ai:{ target:'휴가세칙 제18조', basis:'국가공무원 복무규정 제20조 제5항 개정 반영',
+    vals:[['age','5세 이하','8세 이하'],['grade','(없음)','초등학교 2학년 이하'],['period','24개월','36개월']],
+    draft:'제18조(육아시간) 만 8세 이하 또는 초등학교 2학년 이하의 자녀가 있는 직원에게는 자녀를 돌보기 위하여 직원당 36개월의 범위에서 1일 최대 2시간의 육아시간을 부여할 수 있다.',
+    note:'수치는 규칙 엔진이 규범 요소(age·grade·period)를 맞춰 바꾼 것이고, 문장 다듬기만 LLM이 한다. 적용성 판단과 채택은 담당자 몫이다.' },
+  comments:[{who:'박진서',role:'준법지원실',when:'2024-07-02 10:12',
+    text:'복무규정 준용 조문이라 인사팀 확인이 필요합니다. 시행일이 공포일과 같아 대응 기한이 없습니다.'}]
+},
+{
+  id:'L2', name:'자본시장과 금융투자업에 관한 법률 시행령', ministry:'금융위원회', mst:'263190', no:'대통령령 제34691호',
+  promul:'2024-07-02', effect:'2024-07-10', type:'타법개정',
+  summary:'조문 1개 자구 정비 (실질 변경 없음)',
+  stat:'신설 0 · 변경 1(자구 0) · 삭제 0',
+  analysis:'영향 없음', review:'검토 완료', flow:'flow 1 (상위법령 개정)', detected:'2024-07-02 07:00',
+  impacts:[], ai:null, comments:[]
+},
+{
+  id:'L3', name:'공직자의 이해충돌 방지법', ministry:'국민권익위원회', mst:'231021', no:'법률 제18191호',
+  promul:'2021-05-18', effect:'2022-05-19', type:'제정',
+  summary:'공공기관 공직자 의무 신설 — 사적이해관계자 신고·회피 등 의무 조문 21개',
+  stat:'신설 202 · 변경 0 · 삭제 0',
+  analysis:'영향 있음', review:'검토 완료', flow:'flow 1 (새 법령 · 갈래 C)', detected:'2021-05-18 07:00',
+  impacts:[
+   { verdict:'신설 필요', rule:'대응 내규 없음', art:'—', ver:'2021-05판',
+     rel:'문구 차용', path:'semantic', conf:0.70, due:'2022-05-19',
+     chain:['공직자의 이해충돌 방지법 제5조 제1항 외 20곳','문구 차용','대응 내규 없음'],
+     reason:'기관에 의무를 지우는 조문 21개(제5조①, 제6조①②, 제7조①~④, 제8조①③, 제9조①②, 제21조, 제22조①②, 제24조①~③, 제25조①②, 제26조, 제28조④)에 대응하는 KIC 내규 조문이 없다. 내규 신설이 필요하다.',
+     only_law:['의무 조문 21개'], only_kic:[],
+     new:'① 다음 각 호의 어느 하나에 해당하는 직무를 수행하는 공직자는 직무관련자가 <ins>사적이해관계자</ins>임을 안 경우 안 날부터 <ins>14일 이내</ins>에 소속기관장에게 그 사실을 서면으로 신고하고 회피를 신청하여야 한다.' }
+  ],
+  ai:{ target:'(신설) 이해충돌방지 운영세칙', basis:'공직자의 이해충돌 방지법 의무 조문 21개',
+    vals:[['신설 조문','—','21개 의무 대응'],['시행 기한','—','2022-05-19'],['참고안','—','동종기관 내규 950건']],
+    draft:'제1조(목적) 이 세칙은 「공직자의 이해충돌 방지법」 및 같은 법 시행령에서 위임한 사항과 그 시행에 필요한 사항을 정하여, 공사 임직원의 사적 이해관계로 인한 공정한 직무수행 저해를 방지함을 목적으로 한다.',
+    note:'신설 초안은 법제처 위임규정 정보의 동종기관 내규 950건을 참고안으로 제시한다. 실제 조문 구성은 소관부서가 정한다.' },
+  comments:[{who:'김희지',role:'준법지원실',when:'2021-05-20 09:40',
+    text:'근거법(한국투자공사법) 밖의 공공기관 공통법이라 자동 탐지가 어려운 유형. 신설 방향으로 소관부서 회신 받음.'}]
+},
+{
+  id:'L4', name:'공무원보수규정', ministry:'인사혁신처', mst:'270412', no:'대통령령 제36120호',
+  promul:'2026-01-05', effect:'2026-01-05', type:'일부개정',
+  summary:'별표1 차관급 연봉 조정 — 임원보수규정 별표1 연동 수치 변동',
+  stat:'변경 3 · 별표 1곳',
+  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (수치 연동)', detected:'2026-01-05 07:00',
+  impacts:[
+   { verdict:'수정 필요', rule:'임원보수규정', art:'별표1(연봉기준액)', ver:'2025-12판',
+     rel:'수치 연동', path:'manual', conf:0.95, due:'2026-01-05',
+     chain:['공무원보수규정 별표 차관 연봉','수치 연동','임원보수규정 별표1'],
+     reason:'사람이 등록한 수치 연동 간선이다. 차관 연봉 기준액이 바뀌어 사장·감사·이사 연봉기준액을 다시 계산해야 한다.',
+     only_law:['amount:차관 연봉 기준액 변경'], only_kic:['amount:230,936천원(현행)'],
+     kic:'별표1 연봉기준액 — 사장 | 230,936 (단위: 천원)',
+     /* 근거가 원문 인용이 아니라 별표에서 뽑아낸 값이다 -> 자동 원문 대조를 건너뛴다 */
+     synth:true }
+  ],
+  ai:{ target:'임원보수규정 별표1', basis:'공무원보수규정 별표 차관 연봉 연동',
+    vals:[['사장','230,936','235,324'],['감사','184,749','188,259'],['이사','173,202','176,493']],
+    draft:'별표1 연봉기준액을 공무원보수규정 별표 차관 연봉 기준액 변동률(+1.9%)에 따라 위 금액으로 조정한다.',
+    note:'10년 재생에서 금액 초안 오차 0.2%. 다만 연동 비율은 이사회 의결로 달라질 수 있다.' },
+  comments:[]
+},
+{
+  id:'L5', name:'보안업무규정', ministry:'국가정보원', mst:'218833', no:'대통령령 제30400호',
+  promul:'2020-01-14', effect:'2020-02-15', type:'일부개정',
+  summary:"용어 일괄 변경 — '비밀취급인가' 등 보안 용어 정비",
+  stat:'변경 18(자구 11) · 신설 2',
+  analysis:'미완료', review:'검토 필요', flow:'flow 1 · 보류 목록', detected:'2020-01-14 07:00',
+  impacts:[
+   { verdict:'검토 필요', rule:'보안세칙', art:'제14~18조', ver:'2019-09판',
+     rel:'문구 차용(추정)', path:'semantic', conf:0.41, due:'2020-02-15',
+     chain:['보안업무규정 제?조','문구 차용(추정)','보안세칙 제14~18조'],
+     reason:'BM25 1위 후보로 잡혔으나 규칙 점수가 기준에 못 미쳐 판정에 실패했다. 보류 목록에 근거와 함께 기록하고 주 1회 표본 검토 대상으로 둔다. 실제로는 약 3년 뒤 반영된 사례다.',
+     only_law:[], only_kic:[] }
+  ],
+  ai:null,
+  comments:[{who:'시스템',role:'자동 기록',when:'2020-01-14 07:02',
+    text:'규칙 점수 미달(0.41 < 0.60)로 보류 목록 등록. 연결 DB가 바뀌면 재탐색한다.'}]
+},
+{
+  id:'L6', name:'한국투자공사법', ministry:'기획재정부', mst:'219910', no:'법률 제17339호',
+  promul:'2020-06-09', effect:'2020-06-09', type:'일부개정',
+  summary:'제26조 자구 정비 (한글화) — 실질 변경 없음',
+  stat:'변경 1(자구 1)',
+  analysis:'영향 없음', review:'검토 완료', flow:'flow 1 (근거법)', detected:'2020-06-09 07:00',
+  impacts:[
+   { verdict:'영향 없음', rule:'운영규정', art:'제3조(설립근거)', ver:'2020-03판',
+     rel:'직접 인용', path:'citation', conf:0.98, due:'—',
+     chain:['한국투자공사법 제26조','직접 인용','운영규정 제3조'],
+     reason:'제26조 변경이 자구 정비뿐이다(규범 요소 수치가 그대로).', only_law:[], only_kic:[] }
+  ],
+  ai:null, comments:[]
+},
+{
+  id:'L7', name:'국가공무원 복무규정', ministry:'인사혁신처', mst:'268004', no:'대통령령 제35766호',
+  promul:'2025-07-22', effect:'2025-07-22', type:'일부개정',
+  summary:'모성보호시간 — 임신 중 공무원 1일 2시간 사용 기준 확대',
+  stat:'변경 6(자구 2) · 신설 1',
+  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (상위법령 개정)', detected:'2025-07-22 07:00',
+  impacts:[
+   { verdict:'수정 필요', rule:'휴가세칙', art:'제17조(모성보호시간)', ver:'2025-04판',
+     rel:'준용·벤치마크', path:'semantic', conf:0.82, due:'2025-07-22',
+     chain:['국가공무원 복무규정 제20조 제4항','준용·벤치마크','휴가세칙 제17조'],
+     reason:'모성보호시간 사용 기준이 바뀌어 KIC 제17조와 어긋난다. 연결은 사람이 넣지 않고 문구 검색으로 찾았다.',
+     only_law:['period:임신 전 기간'], only_kic:['period:임신 12주 이내 또는 32주 이후'] }
+  ],
+  ai:{ target:'휴가세칙 제17조', basis:'국가공무원 복무규정 제20조 제4항 개정 반영',
+    vals:[['대상 기간','임신 12주 이내 또는 32주 이후','임신 전 기간']],
+    draft:'제17조(모성보호시간) 임신 중인 직원에게는 1일 2시간의 모성보호시간을 부여할 수 있다.',
+    note:'LLM 결과만으로 수정 필요를 확정하지 않는다. 규칙 판정이 먼저 통과한 건이다.' },
+  comments:[]
+},
+{
+  id:'L8', name:'공직자윤리법 시행령', ministry:'인사혁신처', mst:'266120', no:'대통령령 제35201호',
+  promul:'2026-03-24', effect:'2026-09-25', type:'일부개정',
+  summary:'제3호 정의 변경 — KIC 이해충돌방지 세칙 참조 범위 밖',
+  stat:'변경 2(자구 2)',
+  analysis:'영향 없음', review:'검토 완료', flow:'flow 1', detected:'2026-03-24 07:00',
+  impacts:[
+   { verdict:'영향 없음', rule:'이해충돌방지 세칙', art:'제14·15조', ver:'2026-01판',
+     rel:'직접 인용', path:'citation', conf:0.93, due:'—',
+     chain:['공직자윤리법 시행령 제3호','직접 인용','이해충돌방지 세칙 제14·15조'],
+     reason:'세칙이 참조하는 호가 아니다. 이번에 바뀐 제3호는 KIC 조문의 인용 범위 밖이다.',
+     only_law:[], only_kic:[] }
+  ],
+  ai:null, comments:[]
+},
+{
+  id:'L9', name:'근로기준법', ministry:'고용노동부', mst:'231002', no:'법률 제18176호',
+  promul:'2021-05-18', effect:'2021-11-19', type:'일부개정',
+  summary:'신설 4 · 변경 3 — 연결 후보 점수 미달',
+  stat:'신설 4 · 변경 3(자구 0) · 삭제 1',
+  analysis:'미완료', review:'검토 필요', flow:'flow 1 · 보류 목록', detected:'2021-05-18 07:00',
+  impacts:[], ai:null, comments:[]
+},
+{
+  id:'L10', name:'공공기관의 운영에 관한 법률', ministry:'기획재정부', mst:'271455', no:'법률 제20311호',
+  promul:'2026-12-21', effect:'2027-01-01', type:'일부개정',
+  summary:'경영공시 항목 조정 — 공시 대상 내규 범위 변경',
+  stat:'변경 4(자구 1) · 신설 2',
+  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (오늘 공포분)', detected:'2026-12-21 07:00',
+  impacts:[
+   { verdict:'검토 필요', rule:'공시관리세칙', art:'제6조(공시 항목)', ver:'2026-09판',
+     rel:'문구 차용', path:'semantic', conf:0.58, due:'2027-01-01',
+     chain:['공공기관의 운영에 관한 법률 제11조','문구 차용','공시관리세칙 제6조'],
+     reason:'공시 항목 조정이 KIC 공시관리세칙 제6조의 항목 목록과 겹치지만, 위임 사슬이 시행령을 거쳐 확정되지 않았다. 근거 불충분으로 검토 필요.',
+     only_law:['항목 2개 신설'], only_kic:[] }
+  ],
+  ai:null, comments:[]
+},
+{
+  /* 위임 사슬로만 닿는 간접 영향 — **그래프를 쓴 값어치가 화면에 나타나는 자리.**
+     하위 법령(시행령)이 바뀌었는데 KIC 내규는 모법 조문만 인용한 경우, 직접 연결로는 안 잡힌다.
+     직접 인용이 아니므로 판정은 '검토 필요'까지만 낸다 — 경로가 맞는지 사람이 봐야 한다.
+     주의: 재생 구간(2015~2026)에 이 시행령 조문이 바뀐 날이 없어 **재생으로 확인된 사례는 아니다.**
+     기능은 테스트로 고정돼 있다(tests/test_evidence_path.py). */
+  id:'L11', name:'한국투자공사법 시행령', ministry:'기획재정부', mst:'205307', no:'대통령령 제29318호',
+  promul:'2018-12-04', effect:'2018-12-04', type:'일부개정',
+  summary:'전문가 위촉 등 제4조 개정 — 모법 제12조가 위임한 조문',
+  stat:'변경 3(자구 1) · 신설 1',
+  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (상위법령 개정 · 위임 사슬)',
+  detected:'2018-12-04 07:00',
+  impacts:[
+   { verdict:'검토 필요', rule:'위탁자산 평가세칙', art:'제8조', ver:'2018-06판',
+     rel:'준용·벤치마크', path:'delegation', conf:0.40, due:'2018-12-04',
+     chain:['한국투자공사법 시행령 제4조','위임(시행령)','한국투자공사법 제12조',
+            '준용·벤치마크','위탁자산 평가세칙 제8조'],
+     reason:'한국투자공사법 시행령 제4조가 바뀌었다. 위탁자산 평가세칙 제8조는 이 조문을 직접 '
+          + '인용하지 않지만, 위임 사슬로 1홉 떨어져 닿는다 — 한국투자공사법 시행령 제4조 → '
+          + '한국투자공사법 제12조 → 위탁자산 평가세칙 제8조. 경로가 맞는지 사람이 확인해야 한다.',
+     only_law:[], only_kic:[] }
+  ],
+  ai:null, comments:[]
+}
+];
+
+/* 오늘(=마지막 실행일) 기준 KPI */
+const KPI = { total:1318, today:2, analyzed:30, error:1 };
+
+/* ═══════════════════════════════════════════════════════════════
+   상태
+   ═══════════════════════════════════════════════════════════════ */
+const S = { page:'home', lawId:null, f:{ analysis:'전체', review:'전체', type:'전체' } };
+const ANALYSIS = ['전체','미완료','영향 없음','영향 있음'];
+const REVIEW   = ['전체','검토 필요','검토 완료'];
+const TYPES    = ['전체','제정','일부개정','타법개정'];
+
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mark = s => String(s).replace(/<del>/g,'<mark class="del">').replace(/<\/del>/g,'</mark>')
+                           .replace(/<ins>/g,'<mark>').replace(/<\/ins>/g,'</mark>');
+
+function tagA(v){ const m={'영향 있음':'t-red','영향 없음':'t-green','미완료':'t-grey'};
+  return `<span class="tag ${m[v]||'t-grey'}">${v}</span>`; }
+function tagR(v){ return `<span class="tag ${v==='검토 완료'?'t-green':'t-amber'}">${v}</span>`; }
+function tagV(v){ const m={'수정 필요':'t-red','신설 필요':'t-blue','영향 없음':'t-green','검토 필요':'t-amber'};
+  return `<span class="tag ${m[v]||'t-grey'}">${v}</span>`; }
+
+function toast(msg){ const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('on'); clearTimeout(t._h);
+  t._h=setTimeout(()=>t.classList.remove('on'),2200); }
+
+function go(page,lawId){ S.page=page; S.lawId=lawId||null; render();
+  document.querySelectorAll('.rail .item').forEach(b=>
+    b.setAttribute('aria-current', b.dataset.nav===(page==='lawDetail'?'law':page)?'page':'false'));
+  window.scrollTo({top:0}); }
+document.querySelectorAll('.rail .item').forEach(b=>b.onclick=()=>go(b.dataset.nav));
+
+/* ═══════════════════════════════════════════════════════════════
+   홈 — 대시보드
+   ═══════════════════════════════════════════════════════════════ */
+function viewHome(){
+  const act = LAWS.filter(l=>l.review==='검토 필요' && l.analysis!=='영향 없음');
+  /* 2026-12-21에 analysis/briefings/*.md 297건에서 직접 센 값. 지어낸 숫자가 아니다.
+     수정 필요 28 = flow 1 개정 12 + flow 2 정합성 16, 신설 필요 2 = 2021-05-18 제정 2건. */
+  const dist = [['수정 필요',28,'#d64545'],['신설 필요',2,'#3d5afe'],
+                ['영향 없음',267,'#13825a'],['확인 필요',268,'#e2a33a']];
+  const tot = dist.reduce((a,b)=>a+b[1],0);
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">홈</div><h1>대시보드</h1>
+      <p class="lead">매일 07:00 자동 실행. 법령이 바뀐 날, 영향받을 수 있는 KIC 내규 조문과 수정안 초안을 먼저 올립니다.</p></div>
+    <div class="row"><button class="btn sm" onclick="go('spec')">기술 스펙</button>
+      <button class="btn sm" onclick="go('brief')">일일 브리핑</button>
+      <button class="btn pri sm" onclick="go('law')">법률 변경 보기</button></div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi k-red"><div class="l"><i></i>오늘 조치 필요</div><div class="n">${act.length}<em>건</em></div>
+      <div class="d">검토 필요 상태로 남아 있는 건</div></div>
+    <div class="kpi k-amber"><div class="l"><i></i>감지된 변화</div><div class="n">${KPI.today}<em>건</em></div>
+      <div class="d">2026-12-21 공포분</div></div>
+    <div class="kpi k-green"><div class="l"><i></i>근거 원문 대조</div><div class="n">100<em>%</em></div>
+      <div class="d">1,010 / 1,010 — 전부 원문 확인</div></div>
+    <div class="kpi k-grey" onclick="go('brief')" style="cursor:pointer">
+      <div class="l"><i></i>누적 브리핑</div><div class="n">297<em>일</em></div>
+      <div class="d">2015~2026 재생 · 결정할 것이 있던 날 18일</div></div>
+  </div>
+
+  <div class="grid g-home">
+    <section class="card">
+      <h3>오늘 담당자가 결정할 것</h3><p class="sub">판정 + 근거 + 수정안. 적용성 판단과 채택은 사람이 한다.</p>
+      <ul class="todo">
+        ${act.map(l=>{ const i=l.impacts[0]||{};
+          return `<li onclick="go('lawDetail','${l.id}')">
+            <div class="t">${esc(i.rule||l.name)} ${esc(i.art||'')} ← ${esc(l.name)}</div>
+            <div class="m">${esc(l.summary)}</div>
+            <div class="r">${tagV(i.verdict||'검토 필요')}
+              <span class="small muted">관계 ${esc(i.rel||'—')} · 확신도 ${i.conf??'—'}</span>
+              <span class="small muted">· 대응 기한 ${esc(i.due||'—')}</span></div></li>`;}).join('')}
+      </ul>
+    </section>
+
+    <div class="grid" style="align-content:start">
+      <section class="card">
+        <h3>12년 재생 판정 분포</h3><p class="sub">2015~2026 · 총 ${tot}건</p>
+        <div class="stack">${dist.map(d=>`<i style="background:${d[2]};width:${d[1]/tot*100}%"></i>`).join('')}</div>
+        <ul class="legend">${dist.map(d=>`<li><span class="sw" style="background:${d[2]}"></span>
+          <span>${d[0]}</span><span class="v">${d[1]}</span></li>`).join('')}</ul>
+      </section>
+      <section class="card">
+        <h3>오늘 파이프라인</h3><p class="sub">수집 → 추출 → 검색 → 판정 → 검증 → 브리핑</p>
+        <div class="pipe">
+          <div class="s"><b>✓</b>법제처 공포 목록 수집<span class="tm">07:00:04</span></div>
+          <div class="s"><b>✓</b>조·항·호·별표 변경 추출<span class="tm">07:00:11</span></div>
+          <div class="s"><b>✓</b>연결 DB · BM25 후보 검색<span class="tm">07:00:19</span></div>
+          <div class="s"><b>✓</b>규칙 판정 + 근거 검증<span class="tm">07:00:26</span></div>
+          <div class="s"><b>✓</b>브리핑 생성<span class="tm">07:00:28</span></div>
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   법률 변경 — 목록
+   ═══════════════════════════════════════════════════════════════ */
+function filtered(){
+  return LAWS.filter(l=>
+    (S.f.analysis==='전체'||l.analysis===S.f.analysis) &&
+    (S.f.review  ==='전체'||l.review  ===S.f.review) &&
+    (S.f.type    ==='전체'||l.type    ===S.f.type));
+}
+function fgroup(key,label,opts){
+  return `<div class="fgroup"><label>${label}</label><div class="opts">${
+    opts.map(o=>`<button aria-pressed="${S.f[key]===o}" onclick="setF('${key}','${o}')">${o}</button>`).join('')
+  }</div></div>`;
+}
+function setF(k,v){ S.f[k]=v; render(); }
+
+function viewLaw(){
+  const rows = filtered();
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">법률 변경</div><h1>법령 변경 목록</h1>
+      <p class="lead">법제처 Open API 로 매일 그날 공포분을 받아, 영향 가능성이 있는 내규 조문을 찾습니다.</p></div>
+    <div class="row"><button class="btn sm" onclick="toast('CSV 로 내려받습니다')">내보내기</button></div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l"><i></i>총 수집 법령</div><div class="n">${KPI.total.toLocaleString()}<em>건</em></div>
+      <div class="d">법령 34종의 시행 버전 · 조문 약 4.6만</div></div>
+    <div class="kpi k-amber"><div class="l"><i></i>오늘 법령 변경</div><div class="n">${KPI.today}<em>건</em></div>
+      <div class="d">2026-12-21 공포분 (연혁 목록 기준)</div></div>
+    <div class="kpi k-green"><div class="l"><i></i>분석 항목</div><div class="n">${KPI.analyzed}<em>건</em></div>
+      <div class="d">조·항·호·별표 단위 변경 추출</div></div>
+    <div class="kpi k-red"><div class="l"><i></i>오류</div><div class="n">${KPI.error}<em>건</em></div>
+      <div class="d">수집 실패 1건 — 다음 실행에서 보충</div></div>
+  </div>
+
+  <div class="filters">
+    ${fgroup('analysis','분석 상태',ANALYSIS)}
+    ${fgroup('review','검토 상태',REVIEW)}
+    ${fgroup('type','변경 유형',TYPES)}
+    <span class="fcount">${rows.length} / ${LAWS.length}건</span>
+  </div>
+
+  <div class="tablecard"><div class="tw"><table>
+    <thead><tr>
+      <th style="min-width:220px">법령명</th><th>공포일</th><th>시행일</th><th>변경 유형</th>
+      <th style="min-width:280px">변경 요약</th><th>분석 상태</th><th>검토 상태</th>
+    </tr></thead>
+    <tbody>${ rows.length ? rows.map(l=>`
+      <tr onclick="go('lawDetail','${l.id}')">
+        <td class="name">${esc(l.name)}<span class="sub">${esc(l.ministry)} · ${esc(l.no)}</span></td>
+        <td class="date">${l.promul}</td>
+        <td class="date">${l.effect}</td>
+        <td>${esc(l.type)}</td>
+        <td class="sum">${esc(l.summary)}</td>
+        <td>${tagA(l.analysis)}</td>
+        <td>${tagR(l.review)}</td>
+      </tr>`).join('') : `<tr><td colspan="7"><div class="empty">조건에 맞는 법령이 없습니다.</div></td></tr>` }
+    </tbody>
+  </table></div></div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   법률 변경 — 상세
+   ═══════════════════════════════════════════════════════════════ */
+function impactBlock(i){
+  const diff = (i.old||i.new) ? `
+    <div class="diff">
+      ${i.old?`<div class="old"><h4>개정 전 법령 문구 ${okBadge()}</h4><div class="body">${mark(i.old)}</div></div>`:''}
+      ${i.new?`<div class="new"><h4>개정 후 법령 문구 ${okBadge()}</h4><div class="body">${mark(i.new)}</div></div>`:''}
+    </div>` : '';
+  const elems = (i.only_law?.length||i.only_kic?.length) ? `
+    <div style="margin-top:11px;font-size:12.5px">
+      ${i.only_law?.length?`<div><span class="muted small">법령에만 있는 것</span><br>${i.only_law.map(e=>`<span class="elem add">${esc(e)}</span>`).join('')}</div>`:''}
+      ${i.only_kic?.length?`<div style="margin-top:7px"><span class="muted small">KIC 내규에만 있는 것</span><br>${i.only_kic.map(e=>`<span class="elem gone">${esc(e)}</span>`).join('')}</div>`:''}
+    </div>`:'';
+  return `<div class="impact">
+    <div class="ih">${tagV(i.verdict)}<b>${esc(i.rule)} ${esc(i.art)}</b>
+      <span class="tag t-grey plain">${esc(i.ver)}</span>
+      <span class="small muted" style="margin-left:auto">관계 ${esc(i.rel)} · 경로 ${esc(i.path)} · 확신도 ${i.conf}</span></div>
+    ${chainBlock(i.chain)}
+    <p class="reason">${esc(i.reason)}</p>
+    ${elems}
+    ${diff}
+    ${i.kic?`<blockquote><b class="small muted">KIC 현행 ${i.synth?synthBadge():okBadge()}</b><br>${esc(i.kic)}</blockquote>`:''}
+  </div>`;
+}
+
+/* 근거 경로 — **마디 수가 정해져 있지 않다.**
+   직접 인용은 [법령]→[내규] 두 마디지만, 위임 사슬로 닿는 것은 중간 마디가 끼어든다:
+   [시행령 제4조] —(위임)→ [모법 제12조] —(준용)→ [평가세칙 제8조]
+   세 칸으로 못 박아 두면 그래프를 쓴 값어치가 화면에 안 나타난다. */
+function chainBlock(chain){
+  if(!chain || !chain.length) return '';
+  let out = `<span class="node">${esc(chain[0])}</span>`;
+  for(let k=1; k<chain.length; k+=2){
+    const rel = chain[k], node = chain[k+1];
+    if(node===undefined) break;
+    const last = (k+2 >= chain.length);
+    out += `<span class="rel">—(${esc(rel)})→</span>`
+         + `<span class="node${last?' kic':''}">${esc(node)}</span>`;
+  }
+  return `<div class="chain">${out}</div>`;
+}
+
+/* 근거 원문 대조 배지 (verify.py).
+   **이 프로젝트의 핵심 주장이 "근거가 원문에 그대로 있다"인데** 지금까지 화면에서는
+   대시보드 KPI 한 줄로만 보였다. 건건이 보여야 담당자가 인용을 믿고 쓸 수 있다.
+   대조 기준은 공백을 모두 지운 뒤 부분 문자열이다 — PDF 줄바꿈과 법령 JSON의 공백이 다르기 때문. */
+function okBadge(label){
+  return `<span class="vok" title="공백 정규화 후 원문에서 부분 문자열로 확인됨">`
+       + `<svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg>`
+       + `${label||'원문 확인'}</span>`;
+}
+
+/* 별표 수치 연동은 **근거가 원문 인용이 아니다.** 법령 별표 본문은 셀 중첩 리스트고, 사람에게
+   보여 줄 근거는 '별표 32 고정급적 연봉제…' 같은 이름과 뽑아낸 금액이다. 그래서 원문 대조를
+   건너뛴다 — 여기에 '원문 확인' 배지를 달면 **하지 않은 검증을 했다고 말하는 것**이 된다.
+   대신 무엇을 했는지 그대로 적는다: 금액은 파서가 원문에서 뽑았고 12개 버전을 손으로 맞댔다. */
+function synthBadge(){
+  return `<span class="vsyn" title="원문 인용이 아니라 별표에서 뽑아낸 값이라 자동 원문 대조를 건너뛴다. 금액은 12개 버전을 손으로 대조해 확인했다.">`
+       + `<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>`
+       + `별표에서 추출</span>`;
+}
+
+function viewLawDetail(){
+  const l = LAWS.find(x=>x.id===S.lawId); if(!l) return viewLaw();
+  const ai = l.ai;
+  return `
+  <div class="row" style="margin-bottom:14px">
+    <button class="btn ghost sm" onclick="go('law')">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>목록으로</button>
+  </div>
+
+  <div class="detailhd">
+    <div><div class="crumb">법률 변경 › <b>상세</b></div>
+      <h1>${esc(l.name)}</h1>
+      <div class="row" style="margin-top:9px">${tagA(l.analysis)}${tagR(l.review)}
+        <span class="tag t-grey plain">${esc(l.type)}</span>
+        <span class="small muted">${esc(l.flow)}</span></div></div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:1fr;gap:16px">
+    <section class="card">
+      <h3>법령 상세</h3><p class="sub">법제처 국가법령정보 Open API (target=eflaw)</p>
+      <dl class="kv">
+        <dt>법령명</dt><dd><b>${esc(l.name)}</b></dd>
+        <dt>공포번호</dt><dd>${esc(l.no)}</dd>
+        <dt>소관부처</dt><dd>${esc(l.ministry)}</dd>
+        <dt>법령 MST</dt><dd class="mono">${esc(l.mst)}</dd>
+        <dt>공포일</dt><dd class="mono">${l.promul}</dd>
+        <dt>시행일</dt><dd class="mono">${l.effect}</dd>
+        <dt>변경 유형</dt><dd>${esc(l.type)}</dd>
+        <dt>변경 규모</dt><dd>${esc(l.stat)}</dd>
+        <dt>변경 요약</dt><dd>${esc(l.summary)}</dd>
+        <dt>감지 시각</dt><dd class="mono">${esc(l.detected)}</dd>
+        <dt>담당</dt><dd>미확인 · 통할 <b>준법지원실</b></dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h3>영향받은 내규 조문 <span class="tag t-grey plain" style="margin-left:6px">${l.impacts.length}건</span></h3>
+      <p class="sub">근거 경로는 원문 → 관계 → 적용성 순서로 검증한다. 적용성은 담당자가 판단한다.</p>
+      ${ l.impacts.length ? l.impacts.map(impactBlock).join('')
+        : `<div class="empty">연결된 KIC 내규 조문이 없습니다. 보류 목록에 근거와 함께 기록되어 주 1회 표본 검토 대상입니다.</div>` }
+    </section>
+  </div>
+
+  <div class="bottom2">
+    <section class="card ai">
+      <h3><span class="badge">AI</span> 내규 수정안 추천</h3>
+      <p class="sub">${ai?esc(ai.basis):'수정안 대상 조문이 없습니다'}</p>
+      ${ ai ? `
+        <div class="row" style="gap:7px"><span class="tag t-blue">대상</span>
+          <b style="font-size:13.5px">${esc(ai.target)}</b></div>
+        <div class="vals">
+          ${ai.vals.map(v=>`<div class="v"><span>${esc(v[0])}</span>
+            <div><span class="elem gone">${esc(v[1])}</span> → <span class="elem add">${esc(v[2])}</span></div></div>`).join('')}
+        </div>
+        <pre>${esc(ai.draft)}</pre>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm" onclick="toast('수정안을 코멘트로 복사했습니다')">코멘트로 복사</button>
+          <button class="btn sm" onclick="toast('다시 생성합니다')">다시 생성</button>
+        </div>
+        <p class="warn">${esc(ai.note)}</p>`
+      : `<div class="empty">자구 정비이거나 근거가 불충분해 수정안을 내지 않았습니다.</div>` }
+    </section>
+
+    <section class="card">
+      <h3>검토 코멘트</h3><p class="sub">결정 기록은 연결 DB에 함께 남는다.</p>
+      ${ l.comments.map(c=>`<div class="cmt"><div class="meta"><b>${esc(c.who)}</b> · ${esc(c.role)} · ${esc(c.when)}</div>
+          ${esc(c.text)}</div>`).join('') }
+      <textarea id="cmt" placeholder="적용성 판단과 결정 근거를 적어 주세요. 예) 준용 조문이 맞고 인사팀 확인 완료. 2027-01-01 정기 개정에 포함."></textarea>
+    </section>
+  </div>
+
+  <div class="actionbar">
+    <div class="st">검토 상태 <b>${esc(l.review)}</b>${l.review==='검토 완료'?' · 2026-12-21 처리됨':''}</div>
+    <button class="btn" onclick="saveDraft('${l.id}')">저장</button>
+    <button class="btn pri" onclick="finishReview('${l.id}')" ${l.review==='검토 완료'?'disabled':''}>검토 완료</button>
+  </div>`;
+}
+
+function saveDraft(id){
+  const l=LAWS.find(x=>x.id===id); if(!l) return;
+  const t=document.getElementById('cmt'); const txt=t?t.value.trim():'';
+  logHist(l,'저장',txt||'(코멘트 없이 임시 저장)');
+  toast(txt ? '코멘트를 저장했습니다 (검토 상태는 그대로)' : '임시 저장했습니다 — 수정 현황에 남습니다');
+}
+function finishReview(id){
+  const l=LAWS.find(x=>x.id===id); if(!l) return;
+  const t=document.getElementById('cmt'); const txt=t?t.value.trim():'';
+  if(txt) l.comments.push({who:ME.name,role:ME.role,when:NOW,text:txt});
+  l.review='검토 완료'; logHist(l,'검토 완료',txt||'(코멘트 없음)');
+  render(); toast('검토 완료로 바꿨습니다. 목록 태그가 함께 바뀝니다.');
+}
+function logHist(l,act,note){
+  const i=l.impacts[0]||{};
+  HIST.unshift({when:NOW,lawId:l.id,law:l.name,art:(i.rule?i.rule+' '+i.art:'연결 조문 없음'),
+    verdict:i.verdict||'—',act,who:ME.name,note});
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   내규 판단 — 파일 업로드 / 텍스트로 상위 법령 적합성 판단 (갈래 B)
+   ═══════════════════════════════════════════════════════════════ */
+const JUDGE = { mode:'file', file:null, text:'', rule:'휴가세칙', date:'2024-07-02', done:false };
+const JUDGE_RESULT = {
+  score:0.86, summary:'조문 31개 중 18개에서 연결된 상위 법령을 찾았고, 그중 2개가 현행 법령과 어긋납니다.',
+  stat:[['대조한 내규 조문',31],['연결된 법령 조문',18],['어긋난 조문',2],['확인 필요',3]],
+  items:[
+    { verdict:'수정 필요', art:'제18조(육아시간)',
+      law:'국가공무원 복무규정 제20조 제5항', rel:'준용·벤치마크', conf:0.85,
+      reason:'법령은 8세 이하·36개월, 올린 내규는 5세 이하·24개월이다. 규범 요소 3개가 어긋난다.',
+      kic:'만 5세 이하의 자녀가 있는 직원에게는 … 직원당 24개월의 범위에서 1일 최대 2시간',
+      lawtxt:'<ins>8세 이하 또는 초등학교 2학년 이하</ins>의 자녀가 있는 공무원은 … <ins>36개월</ins>의 범위에서',
+      only_law:['age:8세이하','grade:초등학교2학년이하','period:36개월'], only_kic:['age:5세이하','period:24개월'],
+      fix:'제18조(육아시간) 만 8세 이하 또는 초등학교 2학년 이하의 자녀가 있는 직원에게는 자녀를 돌보기 위하여 직원당 36개월의 범위에서 1일 최대 2시간의 육아시간을 부여할 수 있다.' },
+    { verdict:'수정 필요', art:'제17조(모성보호시간)',
+      law:'국가공무원 복무규정 제20조 제4항', rel:'준용·벤치마크', conf:0.82,
+      reason:'법령은 임신 전 기간으로 넓혔는데, 올린 내규는 12주 이내·32주 이후로 남아 있다.',
+      kic:'임신 12주 이내 또는 32주 이후에 있는 직원에게는 1일 2시간의 모성보호시간을',
+      lawtxt:'임신 중인 공무원은 <ins>임신 기간 전체</ins>에 대하여 1일 2시간의 모성보호시간을',
+      only_law:['period:임신 전 기간'], only_kic:['period:12주이내','period:32주이후'],
+      fix:'제17조(모성보호시간) 임신 중인 직원에게는 1일 2시간의 모성보호시간을 부여할 수 있다.' },
+    { verdict:'영향 없음', art:'제12조(특별휴가)',
+      law:'국가공무원 복무규정 제20조 제13항', rel:'직접 인용', conf:0.95,
+      reason:'인용한 항이 현행과 같다. 어긋난 곳 없음.', kic:'', lawtxt:'', only_law:[], only_kic:[], fix:'' },
+    { verdict:'검토 필요', art:'제24조(포상휴가)',
+      law:'(연결 후보 없음)', rel:'—', conf:0.38,
+      reason:'BM25 1위 후보의 점수가 기준(0.60)에 못 미친다. 보류 목록에 기록하고 주 1회 표본 검토 대상으로 둔다.',
+      kic:'', lawtxt:'', only_law:[], only_kic:[], fix:'' }
+  ]
+};
+function setJmode(m){ JUDGE.mode=m; JUDGE.done=false; render(); }
+function pickFile(){ JUDGE.file={name:'휴가세칙(2024-01-15 개정).pdf',size:'412 KB'}; render();
+  toast('파일을 읽었습니다 — 조문 31개 추출'); }
+function clearFile(){ JUDGE.file=null; JUDGE.done=false; render(); }
+function runJudge(){
+  if(JUDGE.mode==='file' && !JUDGE.file){ toast('먼저 내규 파일을 올려 주세요'); return; }
+  const t=document.getElementById('jtext');
+  if(JUDGE.mode==='text'){ JUDGE.text=t?t.value:''; if(!JUDGE.text.trim()){ toast('판단할 조문을 붙여넣어 주세요'); return; } }
+  JUDGE.done=true; render(); toast('적합성 판단을 끝냈습니다 — 어긋난 조문 2건');
+}
+
+function viewRule(){
+  const J=JUDGE;
+  const input = J.mode==='file' ? `
+    <div class="drop" onclick="pickFile()" ondragover="event.preventDefault();this.classList.add('over')"
+         ondragleave="this.classList.remove('over')" ondrop="event.preventDefault();this.classList.remove('over');pickFile()">
+      <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <div class="t">내규 파일을 끌어다 놓거나 눌러서 선택</div>
+      <div class="m">PDF · HWP · DOCX — 2단 편집 PDF도 좌표로 조문을 복원합니다</div>
+    </div>
+    ${J.file?`<div class="file"><span class="tag t-blue plain">PDF</span>
+      <span class="nm">${esc(J.file.name)}</span><span class="muted small">${esc(J.file.size)} · 조문 31개</span>
+      <span class="x" onclick="clearFile()">✕</span></div>`:''}`
+  : `<textarea id="jtext" style="min-height:210px" placeholder="판단할 내규 조문을 붙여넣어 주세요.&#10;예) 제18조(육아시간) 만 5세 이하의 자녀가 있는 직원에게는 자녀를 돌보기 위하여 직원당 24개월의 범위에서 1일 최대 2시간의 육아시간을 부여할 수 있다.">${esc(J.text)}</textarea>`;
+
+  const R=JUDGE_RESULT;
+  const result = !J.done ? '' : `
+    <section class="card" style="margin-top:16px">
+      <h3>적합성 판단 결과</h3><p class="sub">${esc(R.summary)}</p>
+      <div class="kpis" style="margin:0 0 6px">
+        ${R.stat.map((s,i)=>`<div class="kpi ${['','k-green','k-red','k-amber'][i]}">
+          <div class="l"><i></i>${esc(s[0])}</div><div class="n">${s[1]}<em>개</em></div></div>`).join('')}
+      </div>
+    </section>
+    ${R.items.map(i=>`<div class="impact" style="margin-top:12px">
+      <div class="ih">${tagV(i.verdict)}<b>${esc(J.rule)} ${esc(i.art)}</b>
+        <span class="small muted" style="margin-left:auto">${esc(i.law)} · ${esc(i.rel)} · 확신도 ${i.conf}</span></div>
+      <p class="reason">${esc(i.reason)}</p>
+      ${(i.only_law.length||i.only_kic.length)?`<div style="margin-top:9px">
+        ${i.only_law.map(e=>`<span class="elem add">${esc(e)}</span>`).join('')}
+        ${i.only_kic.map(e=>`<span class="elem gone">${esc(e)}</span>`).join('')}</div>`:''}
+      ${i.kic?`<div class="diff">
+        <div class="old"><h4>올린 내규 (현행)</h4><div class="body">${esc(i.kic)}</div></div>
+        <div class="new"><h4>현행 법령</h4><div class="body">${mark(i.lawtxt)}</div></div></div>`:''}
+      ${i.fix?`<blockquote style="border-left-color:var(--brand)"><b class="small" style="color:var(--brand-ink)">AI 수정안 초안</b><br>${esc(i.fix)}</blockquote>`:''}
+    </div>`).join('')}
+    <div class="actionbar">
+      <div class="st">판단 기준일 <b>${esc(J.date)}</b> · 규칙 판정 + 근거 원문 대조</div>
+      <button class="btn" onclick="toast('판단 결과를 저장했습니다 — 수정 현황에 남습니다')">저장</button>
+      <button class="btn pri" onclick="toast('수정 현황으로 넘겼습니다');go('status')">수정 현황으로 보내기</button>
+    </div>`;
+
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">내규 판단</div><h1>내규 적합성 판단</h1>
+      <p class="lead">내규를 올리면 연결된 상위 법령의 현행 문구와 대조해, 어긋난 조문과 수정안을 냅니다. (갈래 B)</p></div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:1.25fr 1fr;align-items:start">
+    <section class="card">
+      <h3>판단할 내규</h3><p class="sub">파일을 올리거나 조문을 직접 붙여넣습니다.</p>
+      <div class="modeswitch">
+        <button aria-pressed="${J.mode==='file'}" onclick="setJmode('file')">파일 업로드</button>
+        <button aria-pressed="${J.mode==='text'}" onclick="setJmode('text')">텍스트 입력</button>
+      </div>
+      ${input}
+      <div class="opts2">
+        <div><label class="fl">내규 종류</label>
+          <select onchange="JUDGE.rule=this.value">
+            ${['휴가세칙','인사규정','운영규정','임원보수규정','보안세칙','이해충돌방지 세칙','업무분장세칙','공시관리세칙']
+              .map(r=>`<option ${r===J.rule?'selected':''}>${r}</option>`).join('')}</select></div>
+        <div><label class="fl">비교 기준일 (그날 시행 중인 법령)</label>
+          <input type="date" value="${J.date}" onchange="JUDGE.date=this.value"></div>
+      </div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end">
+        <button class="btn" onclick="clearFile()">초기화</button>
+        <button class="btn pri" onclick="runJudge()">적합성 판단</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>판단 방식</h3><p class="sub">규칙이 기본, 불확실한 연결만 LLM 보조</p>
+      <div class="pipe">
+        <div class="s"><b>1</b>PDF 좌표로 조·항·호·별표 복원</div>
+        <div class="s"><b>2</b>연결 DB에서 상위 법령 조문 조회</div>
+        <div class="s"><b>3</b>연결이 없으면 BM25 후보 5개 검색</div>
+        <div class="s"><b>4</b>규범 요소(나이·기간·횟수·금액) 대조</div>
+        <div class="s"><b>5</b>원문 대조로 근거 검증 → 판정 4종</div>
+      </div>
+      <p class="small muted" style="margin-top:14px;line-height:1.8">
+        자구 정비만 있으면 <b>영향 없음</b>으로 걸러냅니다. 근거가 불충분하면 확정하지 않고
+        <b>검토 필요</b>로 두고 보류 목록에 기록합니다. LLM 결과만으로 ‘수정 필요’를 확정하지 않습니다.</p>
+    </section>
+  </div>
+  ${result}`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   수정 현황 — 저장·검토 내역
+   ═══════════════════════════════════════════════════════════════ */
+const ME={name:'김희지',role:'준법지원실'}; const NOW='2026-12-21 10:05';
+const HIST=[
+  {when:'2026-12-21 09:12',lawId:'L4',law:'공무원보수규정',art:'임원보수규정 별표1',verdict:'수정 필요',
+   act:'저장',who:'김희지',note:'연동 비율 확인 중 — 이사회 의결 전 보류'},
+  {when:'2026-03-24 14:02',lawId:'L8',law:'공직자윤리법 시행령',art:'이해충돌방지 세칙 제14·15조',verdict:'영향 없음',
+   act:'검토 완료',who:'박진서',note:'인용 범위 밖임을 원문으로 확인'},
+  {when:'2024-07-02 10:12',lawId:'L1',law:'국가공무원 복무규정',art:'휴가세칙 제18조',verdict:'수정 필요',
+   act:'저장',who:'박진서',note:'복무규정 준용 조문이라 인사팀 확인 필요'},
+  {when:'2024-07-02 09:30',lawId:'L2',law:'자본시장법 시행령',art:'연결 조문 없음',verdict:'—',
+   act:'검토 완료',who:'김희지',note:'자구 정비 확인'},
+  {when:'2021-05-20 09:40',lawId:'L3',law:'공직자의 이해충돌 방지법',art:'대응 내규 없음',verdict:'신설 필요',
+   act:'검토 완료',who:'김희지',note:'신설 방향으로 소관부서 회신 받음'},
+  {when:'2020-06-09 11:05',lawId:'L6',law:'한국투자공사법',art:'운영규정 제3조',verdict:'영향 없음',
+   act:'검토 완료',who:'박진서',note:'한글화 자구 정비'},
+];
+let histF='전체';
+function setHistF(v){ histF=v; render(); }
+function viewStatus(){
+  const rows=HIST.filter(h=>histF==='전체'||h.act===histF);
+  const saved=HIST.filter(h=>h.act==='저장').length, done=HIST.filter(h=>h.act==='검토 완료').length;
+  const due=LAWS.filter(l=>l.review==='검토 필요'&&l.impacts[0]&&l.impacts[0].due!=='—').length;
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">수정 현황</div><h1>검토·저장 내역</h1>
+      <p class="lead">지금까지 저장하거나 검토 완료한 건의 기록입니다. 줄을 누르면 해당 상세 페이지로 갑니다.</p></div>
+  </div>
+  <div class="kpis">
+    <div class="kpi k-grey"><div class="l"><i></i>전체 내역</div><div class="n">${HIST.length}<em>건</em></div>
+      <div class="d">저장 + 검토 완료</div></div>
+    <div class="kpi k-amber"><div class="l"><i></i>저장만 된 건</div><div class="n">${saved}<em>건</em></div>
+      <div class="d">검토 상태는 '검토 필요'</div></div>
+    <div class="kpi k-green"><div class="l"><i></i>검토 완료</div><div class="n">${done}<em>건</em></div>
+      <div class="d">결정 기록이 연결 DB에 남음</div></div>
+    <div class="kpi k-red"><div class="l"><i></i>대응 기한 있는 미처리</div><div class="n">${due}<em>건</em></div>
+      <div class="d">시행일까지 처리해야 하는 건</div></div>
+  </div>
+  <div class="filters">
+    <div class="fgroup"><label>처리 구분</label><div class="opts">
+      ${['전체','저장','검토 완료'].map(o=>`<button aria-pressed="${histF===o}" onclick="setHistF('${o}')">${o}</button>`).join('')}
+    </div></div>
+    <span class="fcount">${rows.length} / ${HIST.length}건</span>
+  </div>
+  <div class="tablecard hist"><div class="tw"><table>
+    <thead><tr><th>처리 시각</th><th style="min-width:200px">법령</th><th style="min-width:180px">내규 조문</th>
+      <th>판정</th><th>처리</th><th>담당자</th><th style="min-width:240px">코멘트</th><th></th></tr></thead>
+    <tbody>${rows.length?rows.map(h=>`
+      <tr onclick="go('lawDetail','${h.lawId}')">
+        <td class="date">${h.when}</td>
+        <td class="w">${esc(h.law)}</td>
+        <td>${esc(h.art)}</td>
+        <td>${h.verdict==='—'?'<span class="muted">—</span>':tagV(h.verdict)}</td>
+        <td>${h.act==='검토 완료'?tagR('검토 완료'):'<span class="tag t-grey">저장</span>'}</td>
+        <td>${esc(h.who)}</td>
+        <td class="sum muted">${esc(h.note)}</td>
+        <td class="act"><span class="btn sm ghost">상세 →</span></td>
+      </tr>`).join(''):`<tr><td colspan="8"><div class="empty">내역이 없습니다.</div></td></tr>`}
+    </tbody></table></div></div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   일일 브리핑 — 파이프라인이 날마다 내놓는 산출물 그 자체
+   값은 analysis/briefings/*.md 에서 뽑은 실측치다(지어내지 않았다).
+   12년 4,383일 중 변화가 있던 날 297일, 그중 조치가 필요한 날 18일.
+   ═══════════════════════════════════════════════════════════════ */
+const BR_TOT = { days:297, act_days:18, det:633, act:30, none:267, rev:268 };
+const BRIEFS = [
+ {d:'2025-12-30',f:1,det:5,act:1,none:0,rev:1,h:'공무원보수규정 별표 32 차관 연봉 인상 → 임원보수규정 별표1',law:'L4'},
+ {d:'2025-07-22',f:1,det:1,act:1,none:2,rev:0,h:'국가공무원 복무규정 개정 → 휴가세칙 제17조',law:'L1'},
+ {d:'2025-01-07',f:2,det:1,act:4,none:45,rev:0,h:'이해충돌 방지제도 운영세칙 개정 → 상위 법령 정합성 4건 지적',law:null},
+ {d:'2025-01-03',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2024-07-02',f:1,det:2,act:1,none:2,rev:0,h:'복무규정 육아시간 5세→8세·24→36개월 → 휴가세칙 제18조',law:'L1'},
+ {d:'2024-03-22',f:2,det:1,act:1,none:0,rev:0,h:'보안세칙 개정 → 8개 조문 용어·기준 불일치',law:null},
+ {d:'2024-01-05',f:1,det:2,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2023-03-17',f:2,det:1,act:1,none:3,rev:0,h:'보안세칙 개정 → 8개 조문 불일치',law:null},
+ {d:'2023-01-06',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2022-05-11',f:2,det:1,act:8,none:39,rev:0,h:'이해충돌 방지제도 운영세칙 제정 → 정합성 8건 지적',law:null},
+ {d:'2022-01-04',f:1,det:5,act:1,none:0,rev:1,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2021-05-18',f:1,det:4,act:2,none:0,rev:3,h:'<b>제정</b> 공직자의 이해충돌 방지법 → 내규 신설 필요 21개 의무 조문',law:'L3','new':1},
+ {d:'2021-03-17',f:2,det:1,act:2,none:10,rev:0,h:'보안세칙 개정 → 제36조 외 8개 조문 지적',law:null},
+ {d:'2021-01-05',f:1,det:6,act:1,none:0,rev:2,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2020-01-07',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2019-01-08',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2018-01-18',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+ {d:'2017-01-06',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
+];
+let brF = '전체';
+function setBrF(v){ brF=v; render(); }
+function viewBrief(){
+  const rows = BRIEFS.filter(b => brF==='전체' || (brF==='flow 1'?b.f===1:brF==='flow 2'?b.f===2:b['new']));
+  const pct = (BR_TOT.days/4383*100).toFixed(1);
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">일일 브리핑</div><h1>일일 브리핑</h1>
+      <p class="lead">파이프라인이 날마다 내놓는 산출물입니다. <b>변화가 있던 날만</b> 만듭니다 —
+        12년 4,383일 중 <b>${BR_TOT.days}일(${pct}%)</b>, 그중 사람이 결정할 것이 있는 날은
+        <b>${BR_TOT.act_days}일</b>입니다. 조용한 날이 기본값입니다.</p></div>
+    <div class="row">
+      <button class="btn sm" onclick="toast('브리핑을 메일로 보냅니다 — 요약과 링크만, 원문 전문은 넣지 않습니다')">메일 발송</button>
+      <button class="btn pri sm" onclick="toast('Markdown · HTML 두 벌로 내려받습니다')">브리핑 내려받기</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi k-grey"><div class="l"><i></i>브리핑</div><div class="n">${BR_TOT.days}<em>일</em></div>
+      <div class="d">2015~2026 재생 · 변화가 있던 날만</div></div>
+    <div class="kpi k-red"><div class="l"><i></i>사람이 결정할 것</div><div class="n">${BR_TOT.act}<em>건</em></div>
+      <div class="d">${BR_TOT.act_days}일에 걸쳐 · 수정 필요·신설 필요</div></div>
+    <div class="kpi k-green"><div class="l"><i></i>영향 없음</div><div class="n">${BR_TOT.none}<em>건</em></div>
+      <div class="d">판정했고 조치가 필요 없던 것</div></div>
+    <div class="kpi k-amber"><div class="l"><i></i>확인 필요</div><div class="n">${BR_TOT.rev}<em>건</em></div>
+      <div class="d">(규정, 법령) 으로 묶어서 보여 줍니다</div></div>
+  </div>
+
+  <div class="filters">
+    <div class="fgroup"><label>경로</label><div class="opts">
+      ${['전체','flow 1','flow 2','제정'].map(o=>`<button aria-pressed="${brF===o}" onclick="setBrF('${o}')">${o}</button>`).join('')}
+    </div></div>
+    <span class="fcount">${rows.length} / ${BRIEFS.length}일</span>
+  </div>
+
+  <div class="tablecard"><div class="tw"><table>
+    <thead><tr><th>날짜</th><th>경로</th><th>감지</th><th>결정할 것</th><th>영향 없음</th><th>확인 필요</th>
+      <th style="min-width:340px">주요 내용</th><th></th></tr></thead>
+    <tbody>${rows.length ? rows.map(b=>`
+      <tr${b.law?` onclick="go('lawDetail','${b.law}')"`:' onclick="go(\'rule\')"'}>
+        <td class="date"><b>${b.d}</b></td>
+        <td>${b.f===1?'<span class="tag t-blue">flow 1</span>':'<span class="tag t-amber">flow 2</span>'}
+          ${b['new']?'<span class="tag t-grey plain">제정</span>':''}</td>
+        <td class="mono">${b.det}</td>
+        <td class="mono"><b style="color:var(--red)">${b.act}</b></td>
+        <td class="mono">${b.none}</td>
+        <td class="mono">${b.rev}</td>
+        <td class="sum">${b.h}</td>
+        <td class="act"><span class="btn sm ghost">열기 →</span></td>
+      </tr>`).join('') : `<tr><td colspan="8"><div class="empty">해당 경로의 브리핑이 없습니다.</div></td></tr>`}
+    </tbody></table></div></div>
+
+  <p class="small muted" style="margin-top:12px">
+    브리핑은 <b>영향 보고서 / 영향 없음 / 확인 필요</b> 세 칸으로 갈라 적습니다.
+    '확인 필요'가 12년에 ${BR_TOT.rev}건 나오는데, 한 줄씩 늘어놓으면 읽을 수 없어
+    <b>(규정, 법령) 기준으로 묶어</b> 건수와 대표 이유만 보입니다.</p>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   법률-내규 관계 — 네트워크 지도 / 법률 / 내규
+   ═══════════════════════════════════════════════════════════════ */
+const GN=[
+ {id:'kic_act',l:'한국투자공사법',g:'base',t:'law'},
+ {id:'kic_dec',l:'한국투자공사법 시행령',g:'base',t:'law'},
+ {id:'fsc_act',l:'자본시장법',g:'fin',t:'law'},
+ {id:'fsc_dec',l:'자본시장법 시행령',g:'fin',t:'law'},
+ {id:'pub_act',l:'공공기관의 운영에 관한 법률',g:'pub',t:'law'},
+ {id:'gov_act',l:'국가공무원법',g:'gov',t:'law'},
+ {id:'duty_dec',l:'국가공무원 복무규정',g:'gov',t:'law'},
+ {id:'pay_dec',l:'공무원보수규정',g:'gov',t:'law'},
+ {id:'nis_act',l:'국가정보원법',g:'gov',t:'law'},
+ {id:'sec_dec',l:'보안업무규정',g:'gov',t:'law'},
+ {id:'coi_act',l:'공직자의 이해충돌 방지법',g:'pub',t:'law'},
+ {id:'coi_dec',l:'이해충돌방지법 시행령',g:'pub',t:'law'},
+ {id:'eth_act',l:'공직자윤리법',g:'pub',t:'law'},
+ {id:'eth_dec',l:'공직자윤리법 시행령',g:'pub',t:'law'},
+ {id:'acrc_act',l:'부패방지권익위법',g:'pub',t:'law'},
+ {id:'lab_act',l:'근로기준법',g:'gov',t:'law'},
+ {id:'eq_act',l:'남녀고용평등법',g:'gov',t:'law'},
+ {id:'r_op',l:'운영규정',t:'rule',arts:86},
+ {id:'r_hr',l:'인사규정',t:'rule',arts:142},
+ {id:'r_pay',l:'임원보수규정',t:'rule',arts:24},
+ {id:'r_vac',l:'휴가세칙',t:'rule',arts:31},
+ {id:'r_sec',l:'보안세칙',t:'rule',arts:47},
+ {id:'r_coi',l:'이해충돌방지 세칙',t:'rule',arts:29},
+ {id:'r_job',l:'업무분장세칙',t:'rule',arts:58},
+ {id:'r_dis',l:'공시관리세칙',t:'rule',arts:19},
+];
+const GL=[
+ ['kic_act','kic_dec','위임'],['fsc_act','fsc_dec','위임'],['gov_act','duty_dec','위임'],
+ ['gov_act','pay_dec','위임'],['nis_act','sec_dec','위임'],['coi_act','coi_dec','위임'],
+ ['eth_act','eth_dec','위임'],['acrc_act','coi_act','위임'],['pub_act','kic_act','위임'],
+ ['kic_act','r_op','직접 인용'],['kic_dec','r_op','직접 인용'],['kic_dec','r_pay','직접 인용'],
+ ['fsc_act','r_op','직접 인용'],['fsc_dec','r_op','직접 인용'],
+ ['duty_dec','r_vac','준용·벤치마크'],['duty_dec','r_hr','준용·벤치마크'],
+ ['pay_dec','r_pay','수치 연동'],['sec_dec','r_sec','문구 차용'],['nis_act','r_sec','문구 차용'],
+ ['coi_act','r_coi','문구 차용'],['coi_dec','r_coi','직접 인용'],['eth_act','r_coi','직접 인용'],
+ ['eth_dec','r_coi','직접 인용'],['acrc_act','r_coi','문구 차용'],
+ ['lab_act','r_vac','직접 인용'],['lab_act','r_hr','직접 인용'],['eq_act','r_vac','문구 차용'],
+ ['pub_act','r_dis','직접 인용'],['pub_act','r_job','문구 차용'],
+];
+const GCOL={base:'#d64545',gov:'#2f9e6e',pub:'#9b51e0',fin:'#e2a33a',rule:'#3d5afe'};
+const GCAP={base:'근거법 (한국투자공사법 계열)',gov:'공무원 규범 (복무·보수·보안)',
+  pub:'공공기관 공통법 (윤리·이해충돌)',fin:'자본시장 규제',rule:'KIC 내규 8종'};
+const G={w:900,h:560,done:false};
+function gnode(id){ return GN.find(n=>n.id===id); }
+function gdeg(id){ return GL.filter(e=>e[0]===id||e[1]===id).length; }
+function glayout(){
+  if(G.done) return; G.done=true;
+  GN.forEach((n,i)=>{ const a=i/GN.length*Math.PI*2;
+    n.x=G.w/2+Math.cos(a)*260; n.y=G.h/2+Math.sin(a)*190; n.vx=0; n.vy=0;
+    n.r=(n.t==='rule'?10:7)+Math.min(gdeg(n.id),7)*1.6; });
+  const L=GL.map(e=>[gnode(e[0]),gnode(e[1])]);
+  for(let it=0;it<520;it++){
+    const k=1-it/520;
+    for(let i=0;i<GN.length;i++) for(let j=i+1;j<GN.length;j++){
+      const a=GN[i],b=GN[j]; const dx=b.x-a.x,dy=b.y-a.y; const d2=dx*dx+dy*dy||1,d=Math.sqrt(d2);
+      const f=12000/d2, fx=dx/d*f, fy=dy/d*f;
+      a.vx-=fx;a.vy-=fy;b.vx+=fx;b.vy+=fy;
+    }
+    L.forEach(([s,t])=>{ const dx=t.x-s.x,dy=t.y-s.y,d=Math.hypot(dx,dy)||1;
+      const f=(d-125)*.022, fx=dx/d*f, fy=dy/d*f;
+      s.vx+=fx;s.vy+=fy;t.vx-=fx;t.vy-=fy; });
+    GN.forEach(n=>{ n.vx+=(G.w/2-n.x)*.005; n.vy+=(G.h/2-n.y)*.006;
+      n.x+=n.vx*k*.6; n.y+=n.vy*k*.6; n.vx*=.86; n.vy*=.86;
+      n.x=Math.max(60,Math.min(G.w-60,n.x)); n.y=Math.max(40,Math.min(G.h-30,n.y)); });
+  }
+}
+const GS={tab:'map',sel:null,q:'',rule:'r_vac',k:1,tx:0,ty:0,node:null,from:'map'};
+function setGtab(t){ GS.tab=t; render(); }
+/* 지도에서 노드를 누르면 → 그 노드의 상세 맵 + 상세 페이지 */
+function selNode(id){ openNode(id,'map'); }
+function openNode(id,from){ GS.node=id; GS.sel=id; GS.from=from||GS.from||'map';
+  if(S.page!=='graph') S.page='graph';
+  GS.tab='node'; render(); window.scrollTo({top:0}); }
+function backFromNode(){ GS.tab=GS.from==='rule'?'rule':'map'; render(); }
+function focusNode(id){ const n=gnode(id); if(!n) return;
+  GS.sel=id; GS.k=1.7; GS.tx=G.w/2-n.x*GS.k; GS.ty=G.h/2-n.y*GS.k; render(); }
+function gsearch(v){ const n=GN.find(x=>x.l.includes(v.trim())); if(n) focusNode(n.id);
+  else toast('찾는 법령·내규가 없습니다'); }
+function zoom(d){ GS.k=Math.max(.6,Math.min(3,GS.k*d)); render(); }
+function resetMap(){ GS.k=1;GS.tx=0;GS.ty=0;GS.sel=null;render(); }
+
+function mapSvg(){
+  glayout();
+  const sel=GS.sel, nb=new Set();
+  if(sel){ nb.add(sel); GL.forEach(e=>{ if(e[0]===sel)nb.add(e[1]); if(e[1]===sel)nb.add(e[0]); }); }
+  const edges=GL.map(e=>{ const a=gnode(e[0]),b=gnode(e[1]);
+    const hi=sel&&(e[0]===sel||e[1]===sel);
+    const dim=sel&&!hi?' dim':'';
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2-Math.abs(a.x-b.x)*.08;
+    return `<path class="edge${hi?' hi':''}${dim}" d="M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}"
+      stroke-width="${hi?2:(e[2]==='위임'?1.6:1)}" ${e[2]==='위임'?'':'stroke-dasharray="4 3"'}/>`;}).join('');
+  const nodes=GN.map(n=>{ const dim=sel&&!nb.has(n.id)?' dim':'';
+    const c=n.t==='rule'?GCOL.rule:GCOL[n.g];
+    return `<g class="node ${n.t}${dim}" onclick="selNode('${n.id}')">
+      <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${c}" fill-opacity="${n.t==='rule'?.92:.78}"
+        stroke="#fff" stroke-width="${n.id===sel?3:1.5}"/>
+      <text x="${n.x}" y="${n.y+n.r+11}" text-anchor="middle">${esc(n.l)}</text></g>`;}).join('');
+  return `<svg viewBox="0 0 ${G.w} ${G.h}" id="gsvg" preserveAspectRatio="xMidYMid meet">
+    <g transform="translate(${GS.tx},${GS.ty}) scale(${GS.k})">${edges}${nodes}</g></svg>`;
+}
+function mapPanel(){
+  const n=GS.sel?gnode(GS.sel):null;
+  if(!n) return `<section class="card panel">
+    <div class="ph">노드를 눌러 보세요</div>
+    <p class="sub" style="margin-top:6px">법령 17개 · KIC 내규 8종 · 확정 연결 ${GL.length}개를 그린 지도입니다.
+      점 크기는 연결 수, 실선은 위임, 점선은 인용·차용·준용·연동입니다.</p>
+    <div style="margin-top:12px">
+      ${GN.filter(x=>x.t==='rule').map(x=>`<div class="rel">
+        <span class="n">${esc(x.l)}</span><span class="t">연결 ${gdeg(x.id)}개</span>
+        <button class="btn sm ghost" onclick="focusNode('${x.id}')">지도에서 보기</button></div>`).join('')}
+    </div></section>`;
+  const links=GL.filter(e=>e[0]===n.id||e[1]===n.id)
+    .map(e=>{ const o=gnode(e[0]===n.id?e[1]:e[0]); const dir=e[0]===n.id?'→':'←';
+      return `<div class="rel"><span class="n">${dir} ${esc(o.l)}</span>
+        <span class="t">${esc(e[2])}</span></div>`; }).join('');
+  const txt = n.t==='rule'
+    ? `${n.l}은 조문 ${n.arts}개로, 상위 규범 ${gdeg(n.id)}곳과 연결돼 있습니다. 법령이 바뀌면 이 간선을 따라 영향 조문을 먼저 찾습니다.`
+    : `${n.l}은(는) ${GCAP[n.g]} 계열입니다. 이 법령이 바뀌면 아래 ${gdeg(n.id)}개 간선을 따라 KIC 내규 조문까지 영향이 전파됩니다.`;
+  return `<section class="card panel">
+    <div class="ph">${esc(n.l)}</div>
+    <div class="row" style="margin:8px 0 10px">
+      <span class="tag ${n.t==='rule'?'t-blue':'t-grey'}">${n.t==='rule'?'KIC 내규':'상위 법령'}</span>
+      <span class="small muted">연결 ${gdeg(n.id)}개</span></div>
+    <p class="small" style="color:#595959;line-height:1.8">${esc(txt)}</p>
+    <div style="margin-top:10px">${links}</div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn sm pri" onclick="openNode('${n.id}','map')">상세 보기 →</button>
+      <button class="btn sm" onclick="resetMap()">전체 보기</button>
+    </div></section>`;
+}
+
+/* ── 노드 상세: 둘레만 뽑아 크게 그린 상세 맵 + 조문 단위 설명 ── */
+function egoSvg(id){
+  const c=gnode(id), W=760, H=430, cx=W/2, cy=H/2-6;
+  const nb=GL.filter(e=>e[0]===id||e[1]===id)
+    .map(e=>({o:gnode(e[0]===id?e[1]:e[0]),rel:e[2],out:e[0]===id}));
+  const R=nb.length<=4?148:nb.length<=7?165:178;
+  const parts=nb.map((x,i)=>{
+    const a=-Math.PI/2+i/nb.length*Math.PI*2;
+    const px=cx+Math.cos(a)*R, py=cy+Math.sin(a)*R*0.82;
+    const r=(x.o.t==='rule'?15:11)+Math.min(gdeg(x.o.id),7);
+    const col=x.o.t==='rule'?GCOL.rule:GCOL[x.o.g];
+    const lx=cx+Math.cos(a)*(R*0.52), ly=cy+Math.sin(a)*(R*0.82*0.52);
+    const below=Math.sin(a)>-0.2;
+    return {x:x,px,py,r,col,
+      edge:`<path class="el${x.rel==='위임'?' deleg':''}" d="M${cx} ${cy} L${px} ${py}"
+        ${x.rel==='위임'?'':'stroke-dasharray="5 4"'}/>`,
+      lab:`<text class="elt" x="${lx}" y="${ly}" text-anchor="middle">${esc(x.rel)}${x.out?' →':' ←'}</text>`,
+      node:`<g class="en" onclick="openNode('${x.o.id}','${GS.from}')">
+        <circle cx="${px}" cy="${py}" r="${r}" fill="${col}" fill-opacity=".88" stroke="#fff" stroke-width="2"/>
+        <text x="${px}" y="${py+r+14}" text-anchor="${below?'middle':'middle'}">${esc(x.o.l)}</text></g>`};
+  });
+  const ccol=c.t==='rule'?GCOL.rule:GCOL[c.g];
+  return `<div class="ego"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+    ${parts.map(p=>p.edge).join('')}
+    ${parts.map(p=>p.lab).join('')}
+    <g class="en c">
+      <circle cx="${cx}" cy="${cy}" r="34" fill="${ccol}" fill-opacity=".14" stroke="${ccol}" stroke-width="2"/>
+      <circle cx="${cx}" cy="${cy}" r="21" fill="${ccol}"/>
+      <text x="${cx}" y="${cy+46}" text-anchor="middle">${esc(c.l)}</text></g>
+    ${parts.map(p=>p.node).join('')}
+  </svg><div class="hint">둘레의 노드를 누르면 그 노드의 상세로 넘어갑니다</div></div>`;
+}
+
+function viewNode(){
+  const id=GS.node, n=gnode(id); if(!n){ GS.tab='map'; return viewGraph(); }
+  const isRule=n.t==='rule';
+  const nb=GL.filter(e=>e[0]===id||e[1]===id).map(e=>({o:gnode(e[0]===id?e[1]:e[0]),rel:e[2],out:e[0]===id}));
+  const rels=[...new Set(nb.map(x=>x.rel))];
+  const toRules=nb.filter(x=>x.o.t==='rule'), toLaws=nb.filter(x=>x.o.t==='law');
+  const arts=isRule?(RULE_ARTS[id]||[]):lawToArts(id);
+  const linked=isRule?arts.filter(a=>a.laws.length).length:0;
+  const changes=(NODE_LAWS[id]||[]).map(x=>LAWS.find(l=>l.id===x)).filter(Boolean);
+
+  const txt=isRule
+    ? `${n.l}은 조문 ${n.arts}개로 이뤄져 있고, 그중 ${linked}개 조문에 상위 규범이 연결돼 있습니다.
+       연결 유형은 ${rels.join(' · ')}입니다. 연결된 법령이 바뀌면 이 간선을 따라 영향 조문을 먼저 찾고,
+       규범 요소(나이·기간·횟수·금액)가 어긋나면 '수정 필요'로 올립니다.`
+    : `${n.l}은(는) ${GCAP[n.g]} 계열입니다. 위임으로 이어진 법령이 ${toLaws.length}개,
+       직접 닿는 KIC 내규가 ${toRules.length}종 있습니다. 연결 유형은 ${rels.join(' · ')}입니다.
+       이 법령이 공포되면 아래 조문 경로를 따라 영향 후보를 만들고, 원문 대조로 근거를 검증합니다.`;
+
+  const table=isRule ? `
+    <div class="tablecard"><div class="tw"><table>
+      <thead><tr><th style="min-width:180px">${esc(n.l)} 조문</th><th style="min-width:260px">연관 법령 조문</th>
+        <th>관계 유형</th><th>확신도</th><th></th></tr></thead>
+      <tbody>${arts.map(a=>{
+        if(!a.laws.length) return `<tr><td class="name">${esc(a.a)}</td>
+          <td class="muted">연결 후보 없음 — 보류 목록</td><td class="muted">—</td><td class="muted">—</td>
+          <td>${tagV('검토 필요')}</td></tr>`;
+        return a.laws.map((lw,i)=>`<tr onclick="openNode('${lw[3]}','${GS.from}')">
+          ${i===0?`<td class="name" rowspan="${a.laws.length}">${esc(a.a)}</td>`:''}
+          <td><b>${esc(lw[0])}</b></td><td>${esc(lw[1])}</td>
+          <td><span class="mono">${lw[2]}</span><div class="scorebar"><i style="width:${lw[2]*100}%"></i></div></td>
+          <td>${lw[2]>=0.6?'<span class="tag t-green">확정</span>':'<span class="tag t-amber">미확정</span>'}</td>
+        </tr>`).join('');}).join('')}
+      </tbody></table></div></div>`
+  : arts.length ? `
+    <div class="tablecard"><div class="tw"><table>
+      <thead><tr><th style="min-width:230px">${esc(n.l)} 조문</th><th>관계 유형</th>
+        <th style="min-width:140px">KIC 내규</th><th style="min-width:170px">조문</th><th>확신도</th></tr></thead>
+      <tbody>${arts.map(a=>`<tr onclick="openNode('${a.rid}','${GS.from}')">
+        <td class="name">${esc(a.law)}</td><td>${esc(a.rel)}</td>
+        <td><b>${esc(a.rule)}</b></td><td>${esc(a.art)}</td>
+        <td><span class="mono">${a.conf}</span><div class="scorebar"><i style="width:${a.conf*100}%"></i></div></td>
+      </tr>`).join('')}</tbody></table></div></div>`
+  : `<div class="card"><div class="empty">조문 단위로 확정된 연결이 아직 없습니다.
+      위임 사슬로만 이어져 있어, 이 법령이 바뀌면 아래 하위 법령을 거쳐 영향이 전파됩니다.</div></div>`;
+
+  return `
+  <div class="row" style="margin-bottom:12px">
+    <button class="btn ghost sm" onclick="backFromNode()">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>지도로</button>
+    <span class="small muted">법률-내규 관계 › <b>${esc(n.l)}</b></span>
+  </div>
+
+  <div class="nodehd">
+    <div><h1>${esc(n.l)}</h1>
+      <div class="row" style="margin-top:9px">
+        <span class="tag ${isRule?'t-blue':'t-grey'}">${isRule?'KIC 내규':'상위 법령'}</span>
+        ${isRule?`<span class="tag t-grey plain">조문 ${n.arts}개</span>`:`<span class="tag t-grey plain">${esc(GCAP[n.g])}</span>`}
+        <span class="small muted">연결 ${gdeg(id)}개 · ${esc(rels.join(' · '))}</span></div></div>
+    <div class="row">
+      <button class="btn sm" onclick="focusNode('${id}');setGtab('map')">전체 지도에서 보기</button>
+      ${isRule?`<button class="btn sm" onclick="GS.rule='${id}';setGtab('rule')">조문 목록</button>`:''}
+      ${changes.length?`<button class="btn sm pri" onclick="go('lawDetail','${changes[0].id}')">최근 변경 상세 →</button>`:''}
+    </div>
+  </div>
+
+  <div class="maplayout" style="margin-bottom:16px">
+    ${egoSvg(id)}
+    <section class="card panel">
+      <div class="ph">이 ${isRule?'내규':'법령'}이 맺고 있는 관계</div>
+      <p class="small" style="color:#595959;line-height:1.85;margin:9px 0 2px">${esc(txt)}</p>
+      <div style="margin-top:10px">
+        ${nb.map(x=>`<div class="rel">
+          <span class="n" style="cursor:pointer" onclick="openNode('${x.o.id}','${GS.from}')">${x.out?'→':'←'} ${esc(x.o.l)}</span>
+          <span class="t">${esc(x.rel)}</span></div>`).join('')}
+      </div>
+    </section>
+  </div>
+
+  <h3 style="font-size:15px;margin:0 0 10px;color:var(--ink)">
+    ${isRule?'조문별로 따르는 상위 법령':'이 법령이 영향을 주는 KIC 내규 조문'}</h3>
+  ${table}
+
+  ${changes.length?`
+  <h3 style="font-size:15px;margin:22px 0 10px;color:var(--ink)">이 법령의 변경 이력</h3>
+  <div class="tablecard"><div class="tw"><table>
+    <thead><tr><th>공포일</th><th>시행일</th><th>변경 유형</th><th style="min-width:280px">변경 요약</th>
+      <th>분석 상태</th><th>검토 상태</th></tr></thead>
+    <tbody>${changes.map(l=>`<tr onclick="go('lawDetail','${l.id}')">
+      <td class="date">${l.promul}</td><td class="date">${l.effect}</td><td>${esc(l.type)}</td>
+      <td class="sum">${esc(l.summary)}</td><td>${tagA(l.analysis)}</td><td>${tagR(l.review)}</td>
+    </tr>`).join('')}</tbody></table></div></div>`:''}`;
+}
+
+/* 내규 조문별 연관 법령 — [법령 조문, 관계, 확신도, 법령 노드 id] */
+const RULE_ARTS={
+ r_vac:[
+  {a:'제12조(특별휴가)',laws:[['국가공무원 복무규정 제20조 제13항','직접 인용',0.95,'duty_dec'],['근로기준법 제73조','직접 인용',0.90,'lab_act']]},
+  {a:'제17조(모성보호시간)',laws:[['국가공무원 복무규정 제20조 제4항','준용·벤치마크',0.82,'duty_dec'],['남녀고용평등법 제18조의2','문구 차용',0.64,'eq_act']]},
+  {a:'제18조(육아시간)',laws:[['국가공무원 복무규정 제20조 제5항','준용·벤치마크',0.85,'duty_dec']]},
+  {a:'제24조(포상휴가)',laws:[]},
+ ],
+ r_pay:[
+  {a:'제5조(연봉의 구성)',laws:[['한국투자공사법 시행령 제12조','직접 인용',0.93,'kic_dec']]},
+  {a:'별표1(연봉기준액)',laws:[['공무원보수규정 별표 차관 연봉','수치 연동',0.95,'pay_dec']]},
+ ],
+ r_coi:[
+  {a:'제14조(사적이해관계 신고)',laws:[['공직자의 이해충돌 방지법 제5조 제1항','문구 차용',0.78,'coi_act'],['이해충돌방지법 시행령 제4조','직접 인용',0.88,'coi_dec']]},
+  {a:'제15조(직무 회피)',laws:[['공직자의 이해충돌 방지법 제5조 제2항','문구 차용',0.75,'coi_act'],['공직자윤리법 제14조의4','직접 인용',0.86,'eth_act']]},
+  {a:'제22조(부패행위 신고)',laws:[['부패방지권익위법 제55조','문구 차용',0.72,'acrc_act'],['공직자윤리법 시행령 제27조의2','직접 인용',0.81,'eth_dec']]},
+ ],
+ r_sec:[
+  {a:'제2조(정의)',laws:[['보안업무규정 제2조','직접 인용',0.92,'sec_dec']]},
+  {a:'제14~18조(비밀 관리)',laws:[['보안업무규정 제?조','문구 차용(추정)',0.41,'sec_dec']]},
+  {a:'제21조(보안심사)',laws:[['보안업무규정 제36조','직접 인용',0.90,'sec_dec'],['국가정보원법 제4조','문구 차용',0.63,'nis_act']]},
+ ],
+ r_op:[
+  {a:'제3조(설립근거)',laws:[['한국투자공사법 제26조','직접 인용',0.98,'kic_act']]},
+  {a:'제9조(위탁 범위)',laws:[['한국투자공사법 시행령 제8조','직접 인용',0.91,'kic_dec']]},
+  {a:'제27조(위탁자산 운용)',laws:[['자본시장과 금융투자업에 관한 법률 제6조','직접 인용',0.87,'fsc_act'],['자본시장법 시행령 제7조','직접 인용',0.84,'fsc_dec']]},
+ ],
+ r_dis:[{a:'제6조(공시 항목)',laws:[['공공기관의 운영에 관한 법률 제11조','문구 차용',0.58,'pub_act']]}],
+ r_job:[{a:'제33조(준법지원실)',laws:[['공공기관의 운영에 관한 법률 제32조','문구 차용',0.60,'pub_act']]}],
+ r_hr:[
+  {a:'제31조(복무)',laws:[['국가공무원 복무규정 제3조','준용·벤치마크',0.71,'duty_dec'],['국가공무원법 제56조','문구 차용',0.59,'gov_act']]},
+  {a:'제48조(근로시간)',laws:[['근로기준법 제50조','직접 인용',0.94,'lab_act']]},
+ ],
+};
+/* 그래프 노드 ↔ 법률 변경 목록(LAWS) 연결 */
+const NODE_LAWS={ kic_act:['L6'], duty_dec:['L1','L7'], pay_dec:['L4'], sec_dec:['L5'],
+  coi_act:['L3'], eth_dec:['L8'], fsc_dec:['L2'], pub_act:['L10'], lab_act:['L9'] };
+/* 법령 노드 → 영향을 주는 KIC 내규 조문 (RULE_ARTS 역방향) */
+function lawToArts(id){
+  const out=[];
+  Object.entries(RULE_ARTS).forEach(([rid,arts])=>arts.forEach(a=>a.laws.forEach(lw=>{
+    if(lw[3]===id) out.push({rid,rule:gnode(rid).l,art:a.a,law:lw[0],rel:lw[1],conf:lw[2]});
+  })));
+  return out;
+}
+function treemap(){
+  const rs=GN.filter(n=>n.t==='rule').sort((a,b)=>b.arts-a.arts);
+  const tot=rs.reduce((s,n)=>s+n.arts,0);
+  const out=[]; let x=0,y=0,w=100,h=100,horiz=true,rest=tot;
+  rs.forEach((n,i)=>{
+    const frac=n.arts/rest;
+    let cx,cy,cw,ch;
+    if(i===rs.length-1){ cx=x;cy=y;cw=w;ch=h; }
+    else if(horiz){ cw=w*frac; ch=h; cx=x; cy=y; x+=cw; w-=cw; }
+    else { cw=w; ch=h*frac; cx=x; cy=y; y+=ch; h-=ch; }
+    horiz=!horiz; rest-=n.arts;
+    const d=gdeg(n.id), op=.45+Math.min(d,6)/6*.5;
+    out.push(`<div class="cell" style="left:${cx}%;top:${cy}%;width:${cw}%;height:${ch}%;
+      background:rgba(61,90,254,${op.toFixed(2)})" onclick="openNode('${n.id}','rule')">
+      <b>${esc(n.l)}</b><span>조문 ${n.arts} · 연결 ${d}</span></div>`);
+  });
+  return `<div class="treemap">${out.join('')}</div>`;
+}
+function viewGraphTabs(){
+  const t=GS.tab==='node'?GS.from:GS.tab;
+  return `<div class="subtabs">
+    <button aria-selected="${t==='map'}" onclick="setGtab('map')">관계 지도</button>
+    <button aria-selected="${t==='law'}" onclick="setGtab('law')">법률</button>
+    <button aria-selected="${t==='rule'}" onclick="setGtab('rule')">내규</button>
+  </div>`;
+}
+function viewGraph(){
+  if(GS.tab==='node') return viewGraphTabs()+viewNode();
+  const hd=`<div class="pagehd">
+    <div><div class="crumb">법률-내규 관계</div><h1>연결 지도</h1>
+      <p class="lead">확정된 연결 ${GL.length}개 · 법령 17개 · 내규 8종. 사람이 확정한 연결만 DB에 쌓입니다.</p></div>
+  </div>${viewGraphTabs()}`;
+
+  if(GS.tab==='map') return hd+`
+    <div class="maplayout">
+      <div class="mapbox">
+        <div class="maptools">
+          <div class="sb">
+            <svg viewBox="0 0 24 24" style="width:14px;height:14px;stroke:var(--faint);fill:none;stroke-width:1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+            <input placeholder="법령·내규 이름" list="gl" onkeydown="if(event.key==='Enter')gsearch(this.value)">
+            <datalist id="gl">${GN.map(n=>`<option value="${esc(n.l)}">`).join('')}</datalist>
+          </div>
+          <div class="zb"><button onclick="zoom(1.25)">＋</button><button onclick="zoom(.8)">−</button>
+            <button onclick="resetMap()" style="font-size:11px;padding:6px 10px">초기화</button></div>
+        </div>
+        ${mapSvg()}
+        <div class="maplegend">
+          ${Object.entries(GCAP).map(([k,v])=>`<div><i style="background:${GCOL[k]}"></i>${esc(v)}</div>`).join('')}
+          <div style="margin-top:3px;color:var(--faint)">실선 위임 · 점선 인용/차용/준용/연동</div>
+        </div>
+      </div>
+      ${mapPanel()}
+    </div>`;
+
+  if(GS.tab==='law'){
+    const chains=[
+      ['공공기관의 운영에 관한 법률','기획재정부','한국투자공사법','법률 제17339호','운영규정 제3조','직접 인용'],
+      ['한국투자공사법','기획재정부','한국투자공사법 시행령','대통령령','임원보수규정 제5조','직접 인용'],
+      ['국가공무원법','인사혁신처','국가공무원 복무규정','대통령령 제34678호','휴가세칙 제17·18조','준용·벤치마크'],
+      ['국가공무원법','인사혁신처','공무원보수규정','대통령령 제36120호','임원보수규정 별표1','수치 연동'],
+      ['국가정보원법','국가정보원','보안업무규정','대통령령 제30400호','보안세칙 제2·14~18·21조','문구 차용'],
+      ['부패방지권익위법','국민권익위원회','공직자의 이해충돌 방지법','법률 제18191호','이해충돌방지 세칙 제14·15조','문구 차용'],
+      ['공직자윤리법','인사혁신처','공직자윤리법 시행령','대통령령 제35201호','이해충돌방지 세칙 제14·15조','직접 인용'],
+      ['자본시장과 금융투자업에 관한 법률','금융위원회','자본시장법 시행령','대통령령 제34691호','운영규정 제27조','직접 인용'],
+    ];
+    return hd+`
+    <section class="card">
+      <h3>법률 간 위임 관계</h3>
+      <p class="sub">법 → 시행령 → KIC 내규. 법제처 위임조문 API 간선 24,238개 중 KIC와 닿는 경로만 추렸습니다.</p>
+      ${chains.map(c=>`<div class="chainrow">
+        <div class="b"><b>${esc(c[0])}</b><small>${esc(c[1])}</small></div>
+        <div class="ar">위임 →</div>
+        <div class="b"><b>${esc(c[2])}</b><small>${esc(c[3])}</small></div>
+        <div class="ar">${esc(c[5])} →</div>
+        <div class="b r"><b>${esc(c[4])}</b><small>KIC 내규</small></div>
+      </div>`).join('')}
+      <p class="small muted" style="margin-top:14px;line-height:1.8">
+        <b>왜 중요한가</b> — 이해충돌방지법처럼 근거법(한국투자공사법) 밖에 있는 공공기관 공통법은
+        위임 사슬이 KIC로 바로 닿지 않습니다. 그래서 갈래 C(새 법령)에서 기관 의무 조문을 역검색합니다.</p>
+    </section>`;
+  }
+
+  /* 내규 탭 */
+  const rid=GS.rule, rn=gnode(rid), arts=RULE_ARTS[rid]||[];
+  return hd+`
+  <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px">
+    <section class="card">
+      <h3>내규별 크기와 연결</h3><p class="sub">면적 = 조문 수, 진하기 = 연결 수. 눌러서 고릅니다.</p>
+      ${treemap()}
+    </section>
+    <section class="card">
+      <h3>내규 고르기</h3><p class="sub">고른 내규의 조문별로 어떤 법령과 연결됐는지 보여 줍니다.</p>
+      <select onchange="GS.rule=this.value;render()" style="margin-bottom:12px">
+        ${GN.filter(n=>n.t==='rule').map(n=>`<option value="${n.id}" ${n.id===rid?'selected':''}>${esc(n.l)}</option>`).join('')}
+      </select>
+      <dl class="kv">
+        <dt>조문 수</dt><dd>${rn.arts}개</dd>
+        <dt>연결된 상위 규범</dt><dd>${gdeg(rid)}개</dd>
+        <dt>연결 유형</dt><dd>${[...new Set(GL.filter(e=>e[1]===rid||e[0]===rid).map(e=>e[2]))].join(' · ')}</dd>
+        <dt>소관</dt><dd>미확인 · 통할 준법지원실</dd>
+      </dl>
+      <div class="row" style="margin-top:12px">
+        <button class="btn sm" onclick="focusNode('${rid}');setGtab('map')">지도에서 보기</button></div>
+    </section>
+  </div>
+  <div class="tablecard"><div class="tw"><table>
+    <thead><tr><th style="min-width:190px">${esc(rn.l)} 조문</th><th style="min-width:280px">연관 법령 조문</th>
+      <th>관계 유형</th><th>확신도</th><th></th></tr></thead>
+    <tbody>${arts.map(a=>{
+      if(!a.laws.length) return `<tr><td class="name">${esc(a.a)}</td>
+        <td class="muted">연결 후보 없음 — 보류 목록</td><td class="muted">—</td><td class="muted">—</td>
+        <td>${tagV('검토 필요')}</td></tr>`;
+      return a.laws.map((lw,i)=>`<tr onclick="openNode('${lw[3]}','rule')">
+        ${i===0?`<td class="name" rowspan="${a.laws.length}">${esc(a.a)}</td>`:''}
+        <td><b>${esc(lw[0])}</b></td><td>${esc(lw[1])}</td>
+        <td><span class="mono">${lw[2]}</span><div class="scorebar"><i style="width:${lw[2]*100}%"></i></div></td>
+        <td>${lw[2]>=0.6?'<span class="tag t-green">확정</span>':'<span class="tag t-amber">미확정</span>'}</td>
+      </tr>`).join('');}).join('')}
+    </tbody></table></div></div>
+  <p class="small muted" style="margin-top:12px;line-height:1.8">
+    확신도 0.60 미만은 사람이 확정하기 전까지 <b>미확정</b>으로 둡니다. 확정하면 연결 DB에 쌓여 다음 실행부터 재사용합니다.</p>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   운영-관리 — 설정 화면
+   ═══════════════════════════════════════════════════════════════ */
+const OPS={auto:true,notify:true,hold:true,llm:false,sec:'ops_db'};
+function tog(k){ OPS[k]=!OPS[k]; render(); toast(OPS[k]?'켰습니다':'껐습니다'); }
+function sw(k){ return `<span class="sw" role="switch" aria-checked="${OPS[k]}" onclick="tog('${k}')"></span>`; }
+function jump(id){ OPS.sec=id; document.getElementById(id)?.scrollIntoView({behavior:'smooth'});
+  document.querySelectorAll('.setnav button').forEach(b=>b.setAttribute('aria-current',b.dataset.s===id)); }
+function viewOps(){
+  const SECS=[['ops_db','DB-API 현황'],['ops_col','수집 현황'],['ops_acc','계정 권한'],['ops_log','로그 관리']];
+  const logs=[
+    ['2026-12-21 07:00:28','브리핑 생성 완료 — 감지 2건 / 수정 필요 1 / 영향 없음 0 / 검토 필요 1',0],
+    ['2026-12-21 07:00:26','근거 검증 9/9 원문 확인 (100%)',0],
+    ['2026-12-21 07:00:19','BM25 후보 검색 — 질의 12건, 평균 38ms',0],
+    ['2026-12-21 07:00:11','조·항·호·별표 변경 추출 — 30항목',0],
+    ['2026-12-21 07:00:06','lawService.do MST=271455 수집 실패 (timeout) — 다음 실행에서 보충',1],
+    ['2026-12-21 07:00:04','lawSearch.do ancYd=20261221 — 원본 78행 / 고유 2건',0],
+  ];
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">운영-관리</div><h1>설정</h1>
+      <p class="lead">매일 실행·수집 상태·권한·로그를 한곳에서 봅니다.</p></div>
+  </div>
+  <div class="setlayout">
+    <nav class="setnav">${SECS.map(s=>`<button data-s="${s[0]}" aria-current="${OPS.sec===s[0]}"
+      onclick="jump('${s[0]}')">${s[1]}</button>`).join('')}</nav>
+    <div>
+
+      <section class="setsec" id="ops_db">
+        <h2>DB-API 현황</h2><p>외부 API 상태와 저장소 적재량입니다.</p>
+        <div class="setrow"><div class="k"><b>법제처 Open API</b>
+          <span>신청 때 등록한 IP에서만 응답합니다. 오늘 호출 성공.</span></div>
+          <div class="v"><span class="dot"></span><span class="small muted">정상 · 07:00 응답 220ms</span></div></div>
+        <div class="setrow"><div class="k"><b>등록 IP</b><span>유동 IP면 바뀔 수 있습니다. 발표 당일 아침 확인 권장.</span></div>
+          <div class="v"><span class="dot warn"></span><span class="small muted">등록됨 (값 비공개)</span>
+            <button class="btn sm">확인</button></div></div>
+        <div class="setrow"><div class="k"><b>SQLite (data/kic.db)</b><span>연결·판정·결정 기록이 쌓이는 곳</span></div>
+          <div class="v"><span class="small muted">법령 1,318 · 조문 46,000 · 연결 167 · 위임 간선 24,238</span></div></div>
+        <div class="setrow"><div class="k"><b>LLM API</b><span>불확실한 연결 보조 분석과 수정안 문장에만 씁니다.</span></div>
+          <div class="v"><span class="small muted">${OPS.llm?'사용':'미사용 (규칙 판정만)'}</span>${sw('llm')}</div></div>
+        <div class="setrow"><div class="k"><b>디스크 캐시</b><span>같은 질의는 다시 부르지 않습니다.</span></div>
+          <div class="v"><span class="small muted">analysis/llm_cache · 1,204개</span>
+            <button class="btn sm">비우기</button></div></div>
+      </section>
+
+      <section class="setsec" id="ops_col">
+        <h2>수집 현황</h2><p>매일 실행과 보충 수집 상태입니다.</p>
+        <div class="setrow"><div class="k"><b>매일 자동 실행</b><span>07:00 · 작업 스케줄러</span></div>
+          <div class="v"><span class="small muted">마지막 2026-12-21 07:00</span>${sw('auto')}</div></div>
+        <div class="setrow"><div class="k"><b>실행 시각</b><span>법제처 공포 목록이 올라온 뒤로 잡습니다.</span></div>
+          <div class="v"><select><option>07:00</option><option>09:00</option><option>12:00</option></select></div></div>
+        <div class="setrow"><div class="k"><b>최근 7일 성공률</b><span>API 실패일은 기록 후 다음 실행에서 보충합니다.</span></div>
+          <div class="v"><span class="dot"></span><span class="small muted">7/7일 실행 · 수집 실패 1건 보충 완료</span></div></div>
+        <div class="setrow"><div class="k"><b>ALIO 내규 새 버전 확인</b><span>새 버전이 공시되면 갈래 B로 정합성을 점검합니다.</span></div>
+          <div class="v"><span class="small muted">내규 8종 · 54개 버전</span>${sw('notify')}</div></div>
+        <div class="setrow"><div class="k"><b>보류 목록 주 1회 표본 검토</b>
+          <span>점수 미달 새 법령과 근거 불충분 건. 연결 DB가 바뀌면 재탐색합니다.</span></div>
+          <div class="v"><span class="small muted">보류 2건</span>${sw('hold')}</div></div>
+      </section>
+
+      <section class="setsec" id="ops_acc">
+        <h2>계정 권한</h2><p>준법지원실이 1차 검토, 소관부서가 적용성을 판단합니다.</p>
+        <div class="setrow"><div class="k"><b>김희지</b><span>준법지원실 · 검토 완료·연결 확정 권한</span></div>
+          <div class="v"><select><option>관리자</option><option>검토자</option><option>읽기 전용</option></select></div></div>
+        <div class="setrow"><div class="k"><b>박진서</b><span>준법지원실 · 검토 완료 권한</span></div>
+          <div class="v"><select><option selected>검토자</option><option>관리자</option><option>읽기 전용</option></select></div></div>
+        <div class="setrow"><div class="k"><b>소관부서 담당자</b><span>적용성 의견만 남길 수 있습니다.</span></div>
+          <div class="v"><span class="small muted">3명 · 읽기 + 코멘트</span><button class="btn sm">초대</button></div></div>
+        <div class="setrow"><div class="k"><b>사람만 할 수 있는 일</b>
+          <span>수정안 채택 · 연결 확정 · 내규 신설 · 실제 개정</span></div>
+          <div class="v"><span class="tag t-blue plain">변경 불가</span></div></div>
+      </section>
+
+      <section class="setsec" id="ops_log">
+        <h2>로그 관리</h2><p>실행 로그와 결정 기록입니다. 판정 근거는 원문까지 되짚을 수 있습니다.</p>
+        <div class="tablecard" style="margin-bottom:12px">
+          ${logs.map(l=>`<div class="logline ${l[2]?'err':''}">
+            <span class="tm">${l[0]}</span><span>${esc(l[1])}</span></div>`).join('')}
+        </div>
+        <div class="setrow"><div class="k"><b>로그 보관 기간</b><span>지나면 요약만 남기고 지웁니다.</span></div>
+          <div class="v"><select><option>90일</option><option selected>1년</option><option>영구</option></select></div></div>
+        <div class="setrow"><div class="k"><b>결정 기록 내보내기</b><span>판정·근거·담당자 결정을 CSV로</span></div>
+          <div class="v"><button class="btn sm" onclick="toast('CSV 로 내려받습니다')">내보내기</button></div></div>
+        <div class="setrow"><div class="k"><b>민감정보 점검</b><span>API Key·개인정보가 화면·로그에 남지 않는지</span></div>
+          <div class="v"><span class="dot"></span><span class="small muted">0건 (마지막 점검 2026-12-21)</span></div></div>
+      </section>
+
+    </div>
+  </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   기술 스펙 — 운영 화면과 분리한다. 심사·인계용 요약이다.
+   담당자는 이 쪽을 볼 일이 없고, 심사위원은 이 쪽만 볼 수도 있다.
+   ═══════════════════════════════════════════════════════════════ */
+function viewSpec(){
+  const pick = [
+   ['검색','<b>BM25 (문자 3-gram)</b> + 용어 정규화','임베딩 · Kiwi 형태소',
+    '검색기 <b>12종</b>을 재 봤다 — 최고 성능 임베딩이 BM25와 <b>동률</b>인데 <b>390배</b> 느렸다. 타협이 아니라 측정 결과다'],
+   ['그래프','<b>지식 그래프만</b> (법제처 위임·인용)','Graph RAG',
+    '법제처가 조문별 인용을 <code>조항호목</code>까지 구조화해 준다 — LLM 추출 단계가 불필요하고, 요약을 거치면 <b>근거 원문 대조가 깨진다</b>'],
+   ['판정','<b>규칙</b> (LLM 교체 가능)','로컬 LLM 1.5B',
+    '규칙 정확도 0.643 vs 로컬 <b>0.0</b>. 로컬 LLM은 <b>근거 인용 32건이 전부 원문 대조에 실패</b>했다'],
+   ['PDF','<b>글자 좌표로 직접 조립</b>','줄·낱말 묶음 API',
+    'A4 가로 한 장에 두 쪽을 찍은 PDF가 있어 줄 묶음으로는 조문이 <b>0개</b> 나왔다'],
+   ['복합명사','<code>str.count</code>','Kiwi 형태소 분석',
+    '327KB 전문에서 Kiwi <b>6.0초</b> vs <code>str.count</code> <b>0.005초</b> — <b>1,000배</b>. 큰 텍스트에 형태소 분석을 쓰지 않는 근거'],
+  ];
+  return `
+  <div class="pagehd">
+    <div><div class="crumb">기술 › <b>기술 스펙</b></div><h1>기술 스펙</h1>
+      <p class="lead">운영 화면과 분리했습니다. 심사·인계용 요약입니다.</p></div>
+    <span class="tag t-grey plain" style="font-size:12.5px;padding:6px 13px">기술</span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi k-green"><div class="l"><i></i>근거 원문 대조</div><div class="n">100<em>%</em></div>
+      <div class="d">1,010 / 1,010 — 전부 원문 확인</div></div>
+    <div class="kpi k-red"><div class="l"><i></i>flow 1 정밀도</div><div class="n">12<em>/12</em></div>
+      <div class="d">12년 재생 헛경보 0건</div></div>
+    <div class="kpi k-amber"><div class="l"><i></i>양성 재현율</div><div class="n">15<em>/17</em></div>
+      <div class="d">flow 1 개정 12/14 · 내규 2/2 · 새 법령 1/1</div></div>
+    <div class="kpi k-grey"><div class="l"><i></i>LLM API 비용</div><div class="n">0<em>원</em></div>
+      <div class="d">판정은 규칙·검색으로 한다</div></div>
+  </div>
+
+  <section class="card" style="margin-bottom:16px">
+    <h3>파이프라인 (매일 1회)</h3>
+    <p class="sub">과거 날짜로 하루씩 재생하면 그대로 백테스트가 됩니다. 그 날짜까지 공포된 자료만 보이게 합니다.</p>
+    <pre>[1 수집]   법제처 Open API — 그날 공포된 법령 전체 (하루 0~80건)
+           ALIO — KIC 내규 새 버전 공시 확인
+    ↓
+[2 감지]   법령: 직전 버전과 조·항·호·별표 단위 비교
+           내규: 직전 버전과 조문 단위 비교 (제목 순서로 짝을 맞춘다)
+    ↓
+[3 판정]   flow 1  상위법령 개정·제정 → 영향 조문 + 수정안 + 대응 기한
+           flow 2  내규 개정 → 인용·문구·용어·기준 정합성 점검
+    ↓
+[4 검증]   근거 인용이 원문에 실제로 있는가 (공백 정규화 후 부분 문자열)
+    ↓
+[5 브리핑] Markdown + HTML, 메일은 요약과 링크만
+    ↓
+[6 사람]   수정안 채택 · 연결 확정   ← 여기서부터는 기계가 하지 않는다</pre>
+  </section>
+
+  <div class="g2" style="margin-bottom:16px">
+    <section class="card">
+      <h3>데이터</h3><p class="sub">전부 공개 창구에서 받은 것입니다</p>
+      <div class="tw"><table style="min-width:0"><tbody>
+        <tr><td>KIC 내규</td><td style="text-align:right"><b>8개 규정 / 54개 버전</b> <span class="muted small">ALIO</span></td></tr>
+        <tr><td>이사회 회의록</td><td style="text-align:right">30회분 <span class="muted small">ALIO</span></td></tr>
+        <tr><td>법령</td><td style="text-align:right"><b>37개 / 1,083개 버전</b> <span class="muted small">법제처</span></td></tr>
+        <tr><td>법령 조문 단위</td><td style="text-align:right" class="mono">1,016,271</td></tr>
+        <tr><td>위임·인용 간선</td><td style="text-align:right" class="mono">24,261</td></tr>
+        <tr><td>연결 DB</td><td style="text-align:right" class="mono">167 <span class="muted small">(자동확정 91 · 후보 76)</span></td></tr>
+      </tbody></table></div>
+    </section>
+    <section class="card">
+      <h3>검증·품질</h3><p class="sub">전부 과거 날짜 재생으로 잰 값입니다</p>
+      <div class="tw"><table style="min-width:0"><tbody>
+        <tr><td>테스트</td><td style="text-align:right"><b>164건</b></td></tr>
+        <tr><td>근거 원문 확인</td><td style="text-align:right"><b>1,010 / 1,010</b></td></tr>
+        <tr><td>flow 1 재현율 / 정밀도</td><td style="text-align:right"><b>12/14</b> / <b>12/12</b></td></tr>
+        <tr><td>flow 2 정밀도 / 헛경보</td><td style="text-align:right"><b>16/16</b> / <b>0/55</b></td></tr>
+        <tr><td>최대 조기 경보</td><td style="text-align:right"><b>3년 7개월</b></td></tr>
+        <tr><td>12년 재생</td><td style="text-align:right">151.5초 · 판정 531건</td></tr>
+      </tbody></table></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:16px">
+    <h3>기술 선택 — 측정해서 골랐습니다</h3>
+    <p class="sub">유행하는 쪽을 고르지 않은 자리마다 숫자가 있습니다</p>
+    <div class="tw"><table>
+      <thead><tr><th>단계</th><th style="min-width:190px">고른 것</th><th style="min-width:140px">버린 것</th><th>근거</th></tr></thead>
+      <tbody>${pick.map(p=>`<tr><td><b>${p[0]}</b></td><td>${p[1]}</td>
+        <td class="muted">${p[2]}</td><td class="sum">${p[3]}</td></tr>`).join('')}</tbody>
+    </table></div>
+  </section>
+
+  <div class="g2">
+    <section class="card">
+      <h3>재현율 분모를 정직하게 읽는 법</h3>
+      <p class="sub">15/17 을 그대로 내세우지 않습니다</p>
+      <p class="small">flow 1 양성 <b>14건 중 11건</b>이 <b>같은 패턴 하나</b>(매년 반복되는 별표
+        수치 연동)를 11번 반복한 것입니다. <b>서로 다른 관계 유형으로 세면 4유형 중 3유형</b>이고,
+        못 잡는 1유형이 <b>용어 일괄 치환</b>입니다.</p>
+      <p class="small muted" style="margin-bottom:0">그 1유형은 <b>탐지는 됩니다.</b> 다만 해당 내규의
+        2020~2021년 버전이 세상에 공개돼 있지 않아 수정 필요까지 못 갑니다 —
+        알고리즘이 아니라 <b>데이터 문제</b>입니다.</p>
+    </section>
+    <section class="card">
+      <h3>범위에서 뺀 것</h3>
+      <p class="sub">넓히지 않는 것도 결정입니다</p>
+      <div class="tw"><table style="min-width:0"><tbody>
+        <tr><td><b>해외 제재 경로</b></td><td class="sum">내규 54개 버전 전수 조사에서 제재로 인한 개정이
+          <b>0건</b>. 영향은 지침·시스템에 나타나 외부에서 관측되지 않습니다</td></tr>
+        <tr><td><b>LLM 판정 게이트</b></td><td class="sum">근거 검증 <b>기준선 100%를 먼저 확보</b>한 것이
+          순서상 맞습니다. 이것 없이 붙이면 떨어진 근거가 LLM 탓인지 검증기 탓인지 못 가립니다</td></tr>
+      </tbody></table></div>
+    </section>
+  </div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════ */
+const VIEWS={ home:viewHome, law:viewLaw, lawDetail:viewLawDetail,
+  rule:viewRule, status:viewStatus, graph:viewGraph, ops:viewOps,
+  brief:viewBrief, spec:viewSpec };
+function render(){
+  document.getElementById('view').innerHTML=(VIEWS[S.page]||viewHome)();
+  if(S.page==='graph'&&GS.tab==='map') bindMap();
+}
+
+/* 지도 끌기·휠 확대 */
+function bindMap(){
+  const svg=document.getElementById('gsvg'); if(!svg) return;
+  let drag=null;
+  svg.addEventListener('wheel',e=>{ e.preventDefault();
+    GS.k=Math.max(.6,Math.min(3,GS.k*(e.deltaY<0?1.12:.89))); render(); },{passive:false});
+  svg.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,tx:GS.tx,ty:GS.ty};
+    svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove',e=>{ if(!drag) return;
+    const s=G.w/svg.getBoundingClientRect().width;
+    GS.tx=drag.tx+(e.clientX-drag.x)*s; GS.ty=drag.ty+(e.clientY-drag.y)*s;
+    svg.firstElementChild.setAttribute('transform',`translate(${GS.tx},${GS.ty}) scale(${GS.k})`); });
+  svg.addEventListener('pointerup',()=>drag=null);
+  svg.addEventListener('pointerleave',()=>drag=null);
+}
+
+/* 상단 검색 — 법령명이면 상세로, 내규면 관계 지도로 */
+document.getElementById('q').addEventListener('keydown',e=>{
+  if(e.key!=='Enter') return; const v=e.target.value.trim(); if(!v) return;
+  const l=LAWS.find(x=>x.name.includes(v)); if(l){ go('lawDetail',l.id); return; }
+  const n=GN.find(x=>x.l.includes(v));
+  if(n){ go('graph'); focusNode(n.id); return; }
+  toast('찾는 법령·내규가 없습니다');
+});
+
+go('home');
+</script>
+</body>
+</html>
