@@ -104,7 +104,7 @@ def test_직접_인용은_두_마디로_만들어진다():
     assert [n.kind for n in nodes] == ['law_changed', 'reg']
     assert nodes[0].label == '국가공무원 복무규정 제20조 제5항'
     assert nodes[1].label == '휴가세칙 제18조'
-    assert nodes[1].via == '준용·벤치마크'
+    assert nodes[1].via == '준용·참고'
 
 
 def test_갈래_C는_끝_마디가_대응_내규_없음():
@@ -122,7 +122,7 @@ def test_판정이_담아_둔_경로를_덮어쓰지_않는다():
 def test_마크다운_한_줄에_관계가_화살표_위에_붙는다():
     line = brief._path_line(_direct())
     assert '`국가공무원 복무규정 제20조 제5항`' in line
-    assert '—(준용·벤치마크)→' in line
+    assert '—(준용·참고)→' in line
 
 
 def test_HTML_그림에_외부_요청이_없다():
@@ -142,7 +142,7 @@ def test_브리핑_본문에_근거_경로가_실린다(conn):
     b = brief.Brief(day='2024-07-02', actions=[_direct()])
     md, html = brief.to_markdown(b), brief.to_html(b)
     assert '- 근거 경로:' in md
-    assert '—(준용·벤치마크)→' in md
+    assert '—(준용·참고)→' in md
     assert '<dt>근거 경로</dt>' in html
     assert 'class="pathbox"' in html
 

@@ -43,6 +43,16 @@ VERDICT_LABEL = {
 }
 RELATION_LABEL = a_law_change.RELATION_KO      # 출처는 한 곳 (`branches/a_law_change.py`)
 
+# 연결을 **어떻게 찾았나**. 담당자가 'manual'·'semantic' 을 알 이유가 없다(#041).
+METHOD_LABEL = {
+    'manual': '담당자 등록', 'explicit': '인용 관계 기반', 'semantic': '유사 문구 검색 기반',
+    'delegation': '법령 위임 관계 기반', 'term_drift': '용어 변경 추적',
+}
+
+
+def method_label(m: str) -> str:
+    return METHOD_LABEL.get(m, m or '—')
+
 
 # 갈래 -> flow 이름. 사람에게는 '갈래 A/B/C'가 아니라 'flow 1/2'로 보인다(#031 범위 결정).
 FLOW_OF = {'A': 'flow 1', 'C': 'flow 1', 'B': 'flow 2'}
@@ -250,7 +260,8 @@ def to_markdown(brief: Brief) -> str:
         L.append(f'- 근거 경로: {_path_line(f)}')
         L.append(f'- 상위 규범: {f.law_name} {f.law_unit}')
         L.append(f'- 관계: {RELATION_LABEL.get(f.relation_type, f.relation_type)}'
-                 f' / 연결 경로: {f.link_method} / 확신도 {f.confidence:.2f}')
+                 f' / 연결 방법: {method_label(f.link_method)}'
+                 f' / 분석 신뢰도 {f.confidence:.2f}')
         L.append(f'- 대응 기한(시행일): **{f.due_date or "미정"}** / 담당: {routing_of(f.reg_id)}')
         L.append(f'- 판정 이유: {f.rationale}')
         # 갈래 A의 `_judge` 는 근거를 [구 문구, 신 문구] 두 개로 넣는다 -> 신구 대조로 보인다
@@ -404,7 +415,7 @@ def to_html(brief: Brief) -> str:
         P.append(f'<dt>근거 경로</dt><dd>{_path_html(f)}</dd>')
         P.append(f'<dt>상위 규범</dt><dd>{_e(f.law_name)} {_e(f.law_unit)}</dd>')
         P.append(f'<dt>관계</dt><dd>{_e(RELATION_LABEL.get(f.relation_type, f.relation_type))}'
-                 f' · 연결 {_e(f.link_method)} · 확신도 {f.confidence:.2f}</dd>')
+                 f' · 연결 {_e(method_label(f.link_method))} · 분석 신뢰도 {f.confidence:.2f}</dd>')
         P.append(f'<dt>대응 기한</dt><dd><b>{_e(f.due_date or "미정")}</b>'
                  f' (시행일) · 담당 {_e(routing_of(f.reg_id))}</dd>')
         P.append(f'<dt>판정 이유</dt><dd>{_e(f.rationale)}</dd>')

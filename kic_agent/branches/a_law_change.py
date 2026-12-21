@@ -37,7 +37,7 @@ TERM_DRIFT_MIN_UNITS = 3   # 용어 일괄 치환으로 보려면 바뀐 단위�
 # 관계 유형의 사람 말 이름. **여기가 유일한 출처다** — `brief.RELATION_LABEL` 이 이것을 쓴다.
 RELATION_KO = {
     'direct_ref': '직접 인용·위임', 'wording': '문구 차용',
-    'benchmark': '준용·벤치마크', 'numeric': '수치 연동',
+    'benchmark': '준용·참고', 'numeric': '수치 연동',
 }
 
 
@@ -325,11 +325,11 @@ def _indirect(conn, change: LawChange, as_of: str, already: set) -> list[Finding
                 due_date=_iso(change.effective),
                 evidence_law=[unit.new.text] if unit.new else [],
                 path=nodes,
-                rationale=(f'{change.law_name} {norms.josa(unit.label, "이가")} 바뀌었다. '
-                           f'{reg_label}는 이 조문을 직접 인용하지 않지만, 위임 사슬로 '
-                           f'{hit["hops"]}홉 떨어져 닿는다 — '
+                rationale=(f'{change.law_name} {norms.josa(unit.label, "이가")} 바뀌었습니다. '
+                           f'{reg_label}는 이 조문을 직접 인용하지 않지만, **다른 법령의 위임 '
+                           f'관계를 통해 간접적으로 연결됩니다** — '
                            f'{" → ".join(n.label for n in nodes)}. '
-                           f'경로가 맞는지 사람이 확인해야 한다.')))
+                           f'연결이 맞는지 담당자가 확인해야 합니다.')))
     return out
 
 
