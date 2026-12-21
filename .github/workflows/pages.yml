@@ -1,0 +1,41 @@
+# 데모 사이트를 GitHub Pages로 내보낸다 (#038, TODO T3).
+#
+# **빌드하지 않고 이미 만들어 둔 것을 올리기만 한다.** 사이트를 CI에서 만들 수 없기 때문이다 —
+# `scripts/build_site.py` 는 `data/kic.db`(1,016,271 조문 단위)와 법제처 API를 필요로 하는데,
+# DB는 커밋돼 있지 않고 API는 **등록한 IP에서만** 응답한다(#004·#034). 그래서 사이트는 등록 IP를
+# 가진 기계에서 만들어 커밋하고, 여기서는 `site/` 를 그대로 게시한다.
+#
+# 다시 만들려면 그 기계에서:
+#   python -m kic_agent.brief 2015-01-01 2026-12-31 && python scripts/build_site.py
+name: Deploy demo site to Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 동시에 여러 번 돌지 않게. 진행 중인 것은 끝까지 두고 대기 중인 것만 교체한다.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

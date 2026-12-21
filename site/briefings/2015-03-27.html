@@ -1,0 +1,54 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일일 브리핑 2015-03-27 — KIC 규정 개정 영향 분석</title><style>
+:root { color-scheme: light dark; --fg:#1a1a1a; --bg:#fff; --mut:#666; --line:#e3e3e3;
+        --act:#b3261e; --ok:#1b6b3a; --rev:#8a6100; --box:#f7f7f8; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg:#e8e8e8; --bg:#17181a; --mut:#a0a0a0; --line:#333;
+          --act:#f2b8b5; --ok:#7bd99f; --rev:#e8c468; --box:#202124; } }
+* { box-sizing:border-box }
+body { margin:0; padding:2rem 1.25rem; background:var(--bg); color:var(--fg);
+       font:15px/1.65 system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;
+       max-width:62rem; margin-inline:auto }
+h1 { font-size:1.5rem; margin:0 0 .25rem }
+h2 { font-size:1.1rem; margin:2rem 0 .75rem; padding-bottom:.3rem;
+     border-bottom:1px solid var(--line) }
+h3 { font-size:1rem; margin:1.5rem 0 .5rem }
+.sub { color:var(--mut); margin:0 0 1.5rem }
+.cards { display:flex; flex-wrap:wrap; gap:.6rem; margin:0 0 1.5rem }
+.card { flex:1 1 7rem; padding:.7rem .9rem; border:1px solid var(--line);
+        border-radius:.5rem; background:var(--box) }
+.card b { display:block; font-size:1.4rem; line-height:1.2 }
+.card span { color:var(--mut); font-size:.8rem }
+.tag { display:inline-block; padding:.08rem .45rem; border-radius:.25rem;
+       font-size:.78rem; border:1px solid currentColor }
+.act { color:var(--act) } .ok { color:var(--ok) } .rev { color:var(--rev) }
+.item { border:1px solid var(--line); border-left:3px solid var(--act);
+        border-radius:.4rem; padding:.9rem 1rem; margin:0 0 1rem; background:var(--box) }
+/* 근거 경로 그림 (#035). 라이브러리 없이 HTML/CSS 로만 — 외부 요청 0건을 지킨다 */
+/* 마디가 길면 **상자 안에서** 가로로 넘긴다 — 페이지가 밀리면 안 된다.
+   '부패방지 및 국민권익위원회의 설치와 운영에 관한 법률 제27조 제3항 외 11곳' 은 한 마디가
+   503px 다. 375px 휴대폰에서 `overflow-x:visible` 이면 페이지 전체가 가로 스크롤된다.
+   넓은 표를 `.tw` 로 감싸는 것과 같은 규칙이다. */
+.pathbox { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; margin:.15rem 0 .35rem;
+           overflow-x:auto; max-width:100% }
+.pn { padding:.2rem .5rem; border:1px solid var(--line); border-radius:.3rem;
+      background:var(--bg); font-size:.86rem; white-space:nowrap }
+.pn-law_changed { border-color:var(--act); color:var(--act); font-weight:600 }
+.pn-reg { border-color:var(--ok); color:var(--ok); font-weight:600 }
+.pn-gap { border-style:dashed; color:var(--mut) }
+.pa { color:var(--mut); font-size:.78rem; display:inline-flex; align-items:center; gap:.15rem }
+.pa em { font-style:normal }
+dl { display:grid; grid-template-columns:max-content 1fr; gap:.2rem .8rem; margin:.5rem 0 }
+dt { color:var(--mut); white-space:nowrap } dd { margin:0 }
+blockquote { margin:.35rem 0 .35rem .5rem; padding:.4rem .7rem; border-left:2px solid var(--line);
+             color:var(--fg); font-size:.92rem; background:var(--bg) }
+pre { overflow-x:auto; padding:.7rem .9rem; border:1px solid var(--line);
+      border-radius:.4rem; background:var(--bg); font-size:.86rem }
+table { border-collapse:collapse; width:100%; font-size:.9rem; display:block;
+        overflow-x:auto }
+th,td { border:1px solid var(--line); padding:.35rem .6rem; text-align:left;
+        vertical-align:top }
+th { background:var(--box) }
+ul.flat { margin:.3rem 0; padding-left:1.1rem } ul.flat li { margin:.15rem 0 }
+footer { margin-top:2.5rem; color:var(--mut); font-size:.85rem;
+         border-top:1px solid var(--line); padding-top:.75rem }
+</style></head><body><div style="max-width:62rem;margin:0 auto;padding:10px 0 0;font-size:13px"><a href="index.html">← 브리핑 목록</a> · <a href="../index.html">대시보드</a></div><h1>일일 브리핑 <span class="sub">2015-03-27</span></h1><p class="sub">KIC 규정 개정 영향 분석 에이전트 — 사람은 수정안 채택과 연결 확정만 한다.</p><div class="cards"><div class="card"><b class="">2</b><span>감지된 변화</span></div><div class="card"><b class="act">0</b><span>수정 필요 등</span></div><div class="card"><b class="ok">0</b><span>영향 없음</span></div><div class="card"><b class="rev">0</b><span>확인 필요</span></div></div><h2>감지된 변화</h2><ul class="flat"><li><span class="tag">flow 1</span> 형의 집행 및 수용자의 처우에 관한 법률 공포 20150327 시행 20150628 (일부개정): 신설 11 변경 9(자구 0) 삭제 1</li><li><span class="tag rev">flow 1 · 제정</span> 부정청탁 및 금품등 수수의 금지에 관한 법률 공포 20150327 시행 20160928 (제정): 신설 165 변경 0(자구 0) 삭제 0</li></ul><h2>영향 보고서 — 사람이 결정할 것</h2><p class="sub">해당 없음.</p></body></html>

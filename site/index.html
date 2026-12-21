@@ -1,0 +1,140 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIC 규정 개정 영향 분석 에이전트</title><style>
+:root{
+  /* 참조 이미지 팔레트 */
+  --coral:#f4675a; --amber:#f7b84b; --navy:#2b3a5b; --mint:#7bcfa9; --violet:#9b51e0;
+  --teal:#1a7fa8; --blue:#2f6df6;
+  --fg:#1f2733; --mut:#7a8699; --line:#e8ecf1; --bg:#f6f8fa; --card:#fff;
+  --side:#fff; --act:#eef2fd; --shadow:0 1px 2px rgba(16,24,40,.04);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:14.5px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","맑은 고딕",sans-serif}
+a{color:var(--blue);text-decoration:none}
+
+/* ── 레이아웃: 왼쪽 세로 사이드바 ── */
+.app{display:grid;grid-template-columns:236px 1fr;min-height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);padding:18px 14px;
+  display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 10px 20px}
+.logo .mark{width:30px;height:30px;border-radius:8px;background:var(--navy);color:#fff;
+  display:grid;place-items:center;font-weight:800;font-size:12px;letter-spacing:.04em}
+.logo .nm{font-weight:700;font-size:14px;line-height:1.3}
+.logo .nm small{display:block;color:var(--mut);font-weight:500;font-size:11.5px}
+.navgrp{margin-bottom:6px}
+.navgrp .cap{font-size:11px;color:var(--mut);padding:10px 12px 5px;letter-spacing:.04em;
+  font-weight:600;text-transform:uppercase}
+aside button.nav{all:unset;cursor:pointer;display:flex;align-items:center;gap:11px;width:100%;
+  padding:9px 12px;border-radius:9px;font-size:14px;color:#44506280;color:#4a5668;margin:1px 0}
+aside button.nav:hover{background:#f3f5f9}
+aside button.nav[aria-current="page"]{background:var(--act);color:var(--navy);font-weight:700}
+aside button.nav svg{flex:none;opacity:.85}
+hr.sep{border:0;border-top:1px solid var(--line);margin:14px 6px}
+.rolebox{margin-top:auto;border-top:1px solid var(--line);padding:14px 10px 4px;font-size:12.5px}
+.rolebox label{display:block;color:var(--mut);margin-bottom:6px;font-size:11.5px}
+.rolebox select{width:100%;font:inherit;font-size:13px;padding:7px 9px;border-radius:8px;
+  border:1px solid var(--line);background:#fff;color:var(--fg)}
+.rolebox .mail{color:var(--mut);margin-top:7px;font-size:11.5px}
+
+main{padding:22px 28px 60px;min-width:0}
+.pagehd{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+h1{font-size:27px;margin:0;letter-spacing:-.02em}
+.crumb{color:var(--mut);font-size:12px;margin-bottom:3px}
+.lead{color:var(--mut);margin:-8px 0 18px;font-size:13.5px}
+
+/* ── 카드 ── */
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);padding:20px 22px}
+.card h3{margin:0 0 2px;font-size:15px;font-weight:700}
+.card .sub{color:var(--mut);font-size:12.5px;margin:0 0 14px}
+.grid{display:grid;gap:16px}
+.g-dash{grid-template-columns:1.55fr 1fr}
+.g-2{grid-template-columns:1fr 1fr}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:14px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px;
+  box-shadow:var(--shadow)}
+.kpi .n{font-size:28px;font-weight:800;letter-spacing:-.025em;line-height:1.15}
+.kpi .l{color:var(--mut);font-size:12px;margin-top:2px}
+.split{display:grid;grid-template-columns:1fr 1px 1fr;gap:20px}
+.vline{background:var(--line)}
+.big{font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.05}
+.big span{font-size:13px;font-weight:500;color:var(--mut);margin-left:7px;letter-spacing:0}
+
+/* 스택 바 */
+.stack{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:14px 0 16px}
+.stack i{display:block}
+.legend{margin:0;padding:0;list-style:none;font-size:13px}
+.legend li{display:grid;grid-template-columns:13px 1fr auto auto;gap:10px;align-items:center;
+  padding:6px 0}
+.legend .sw{width:11px;height:11px;border-radius:3px}
+.legend .v{font-weight:700;font-variant-numeric:tabular-nums}
+.legend .p{color:var(--mut);font-size:12px;width:44px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* 처리 목록 */
+.todo{margin:0;padding:0;list-style:none}
+.todo li{padding:13px 0;border-bottom:1px solid var(--line)}
+.todo li:last-child{border-bottom:0;padding-bottom:0}
+.todo .t{font-weight:700;font-size:14px}
+.todo .m{color:var(--mut);font-size:12.5px;margin-top:2px}
+.todo .r{display:flex;align-items:center;gap:7px;margin-top:7px;flex-wrap:wrap}
+
+.tag{display:inline-block;padding:2.5px 9px;border-radius:20px;font-size:11.5px;font-weight:700}
+.t-red{background:#fdeceb;color:#c0392b} .t-green{background:#e8f6ef;color:#17794a}
+.t-amber{background:#fef4e3;color:#9a6700} .t-blue{background:#e9f0ff;color:#2f55b8}
+.t-grey{background:#f0f2f6;color:#67738a} .t-violet{background:#f4ebfd;color:#7127c0}
+
+.btn{all:unset;cursor:pointer;display:inline-block;padding:8px 15px;border-radius:9px;
+  font-size:13px;font-weight:600;border:1px solid var(--line);background:#fff;color:#44506 2;color:#445062}
+.btn:hover{background:#f3f5f9}
+.btn.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn.pri:hover{background:#1f2c48}
+.btn.sm{padding:5px 11px;font-size:12px;border-radius:7px}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--mut)} .small{font-size:12.5px}
+
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:12px;white-space:nowrap}
+tbody tr:hover{background:#fafbfd}
+.tw{overflow-x:auto}
+
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0}
+dl.kv dt{color:var(--mut);font-size:12.5px;white-space:nowrap} dl.kv dd{margin:0;font-size:13.5px}
+blockquote{margin:6px 0;padding:11px 14px;background:#f7f9fb;border-left:3px solid var(--line);
+  font-size:12.8px;line-height:1.75;border-radius:0 7px 7px 0}
+pre{margin:9px 0;padding:14px 16px;background:#1d2433;color:#dbe4f0;border-radius:10px;
+  font-size:12.3px;line-height:1.75;overflow-x:auto;
+  font-family:ui-monospace,SFMono-Regular,Consolas,"D2Coding",monospace}
+code{background:#f0f2f6;padding:1px 5px;border-radius:4px;font-size:12.3px}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.diff>div{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.diff h4{margin:0;padding:8px 13px;font-size:12px;background:#f7f9fb;
+  border-bottom:1px solid var(--line);color:var(--mut)}
+.diff .body{padding:13px 15px;font-size:12.8px;line-height:1.8}
+.diff .old h4{background:#fdeceb;color:#c0392b} .diff .new h4{background:#e8f6ef;color:#17794a}
+mark{background:#fff0b3;padding:0 2px;border-radius:3px}
+mark.del{background:#ffdcd8;text-decoration:line-through}
+textarea{width:100%;font:inherit;font-size:13.5px;padding:11px 13px;border:1px solid var(--line);
+  border-radius:10px;resize:vertical;line-height:1.7;background:#fff}
+.steps{display:flex;gap:7px;margin:0 0 18px;flex-wrap:wrap}
+.steps div{flex:1;min-width:112px;padding:9px 11px;font-size:12px;text-align:center;
+  background:#fff;color:var(--mut);border:1px solid var(--line);border-radius:9px}
+.steps div.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:700}
+.steps div.done{background:var(--act);color:var(--navy);border-color:#d7e1fb}
+.thread{margin:10px 0}
+.cmt{padding:12px 0;border-bottom:1px dashed var(--line)}
+.cmt:last-child{border-bottom:0}
+.cmt .meta{font-size:12px;color:var(--mut);margin-bottom:4px}
+.cmt .meta b{color:var(--fg)}
+.mailprev{border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px}
+.mailprev .hd{background:#f7f9fb;padding:11px 15px;border-bottom:1px solid var(--line)}
+.mailprev .bd{padding:15px}
+.note{border-left:3px solid var(--amber);background:#fef9ef;padding:12px 15px;font-size:13px;
+  border-radius:0 8px 8px 0;margin:15px 0}
+.hidden{display:none!important}
+.sectitle{font-size:13px;font-weight:700;color:var(--mut);margin:26px 0 10px;
+  letter-spacing:.03em;text-transform:uppercase}
+@media(max-width:1080px){.g-dash,.g-2,.diff,.split{grid-template-columns:1fr}.vline{display:none}}
+@media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto}}
+</style><style>.site-nav{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;gap:18px;align-items:center;font-size:14px}.site-nav b{color:var(--navy,#2b3a5b)}.site-nav a{color:#445062}.site-wrap{max-width:1100px;margin:0 auto;padding:24px 20px 60px}</style></head><body><div class="site-nav"><b>KIC 규정 개정 영향 분석</b><a href="index.html">대시보드</a><a href="briefings/index.html">일일 브리핑</a><a href="mockup.html">화면 목업</a></div><div class="site-wrap"><h1 style="font-size:27px;margin:0 0 4px">대시보드</h1><p class="muted" style="margin:0 0 20px">2015~2026년 과거 날짜 재생 결과입니다. 매일 1회 자동으로 돌고, 사람은 수정안 채택과 연결 확정만 합니다.</p><div class="kpis"><div class="kpi"><div class="n">297</div><div class="l">브리핑 (변화 있던 날)</div></div><div class="kpi"><div class="n" style="color:var(--coral,#f4675a)">30</div><div class="l">사람이 결정할 것</div></div><div class="kpi"><div class="n">167</div><div class="l">연결 DB</div></div><div class="kpi"><div class="n">1,083</div><div class="l">법령 버전</div></div><div class="kpi"><div class="n">54</div><div class="l">내규 버전</div></div></div><div class="grid g-2" style="margin-top:4px"><div class="card"><h3>조치가 필요한 최근 브리핑</h3><p class="sub">날짜를 누르면 영향 보고서가 열립니다</p><ul class="todo"><li><div class="t">임원보수규정 별표1</div><div class="m">2025-12-30 · flow 1</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2025-12-30.html">열기</a></div></li><li><div class="t">휴가세칙 제17조</div><div class="m">2025-07-22 · flow 1</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2025-07-22.html">열기</a></div></li><li><div class="t">이해충돌 방지제도 운영세칙</div><div class="m">2025-01-07 · flow 2</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2025-01-07.html">열기</a></div></li><li><div class="t">이해충돌 방지제도 운영세칙</div><div class="m">2025-01-07 · flow 2</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2025-01-07.html">열기</a></div></li><li><div class="t">임원보수규정 별표1</div><div class="m">2025-01-03 · flow 1</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2025-01-03.html">열기</a></div></li><li><div class="t">휴가세칙 제18조</div><div class="m">2024-07-02 · flow 1</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2024-07-02.html">열기</a></div></li><li><div class="t">보안세칙 제7조, 제9조, 제10조, 제15조, 제22조, 제27조, 제39조, 제43조</div><div class="m">2024-03-22 · flow 2</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2024-03-22.html">열기</a></div></li><li><div class="t">임원보수규정 별표1</div><div class="m">2024-01-05 · flow 1</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2024-01-05.html">열기</a></div></li><li><div class="t">보안세칙 제7조, 제9조, 제10조, 제15조, 제22조, 제27조, 제39조, 제43조</div><div class="m">2023-03-17 · flow 2</div><div class="r"><span class="tag t-red">수정 필요</span><a class="btn sm" href="briefings/2023-03-17.html">열기</a></div></li></ul></div><div class="card"><h3>백테스트 성능</h3><p class="sub">정답 사례 G1–G7 · 원문 대조로 확인</p><div class="tw"><table><tbody><tr><td>flow 1 재현율</td><td style="text-align:right"><b>12 / 14</b></td></tr><tr><td>flow 1 정밀도 (12년 오탐)</td><td style="text-align:right"><b>0건</b></td></tr><tr><td>flow 2 정밀도</td><td style="text-align:right"><b>16 / 16</b></td></tr><tr><td>flow 2 헛경보</td><td style="text-align:right"><b>0 / 55</b></td></tr><tr><td>근거 원문 확인</td><td style="text-align:right"><b>1,010 / 1,010</b></td></tr><tr><td>최대 조기 경보</td><td style="text-align:right"><b>3년 7개월</b></td></tr><tr><td>테스트</td><td style="text-align:right"><b>132건</b></td></tr></tbody></table></div></div></div><div class="card" style="margin-top:16px"><h3>데이터</h3><div class="tw"><table><tbody><tr><td>법령</td><td style="text-align:right">37개 · 1,083개 버전 · 조문 단위 1,016,271</td></tr><tr><td>위임·인용 간선</td><td style="text-align:right">24,261</td></tr><tr><td>KIC 내규</td><td style="text-align:right">8개 규정 · 54개 버전</td></tr><tr><td>연결 DB</td><td style="text-align:right">167건 (자동 확정 91 · 확정 대기 76)</td></tr><tr><td>경로별 브리핑</td><td style="text-align:right">flow 1 292일 · flow 2 5일</td></tr></tbody></table></div><p class="small muted" style="margin:12px 0 0">해외 제재 경로는 범위 밖입니다 — 내규 54개 버전 전수 조사에서 제재로 인한 개정이 0건이었고, 영향은 지침·시스템에 나타나 외부에서 관측할 수 없습니다.</p></div><p class="small muted" style="margin-top:22px">생성 2026-12-21 12:35 · 정적 사이트(외부 요청 없음)</p></div></body></html>

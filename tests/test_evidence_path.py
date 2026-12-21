@@ -145,3 +145,17 @@ def test_브리핑_본문에_근거_경로가_실린다(conn):
     assert '—(준용·벤치마크)→' in md
     assert '<dt>근거 경로</dt>' in html
     assert 'class="pathbox"' in html
+
+
+def test_경로_상자가_제_안에서_가로로_넘긴다():
+    """긴 마디 하나가 **페이지 전체를 가로로 밀면 안 된다** (휴대폰, T3 점검에서 발견).
+
+    '부패방지 및 국민권익위원회의 설치와 운영에 관한 법률 제27조 제3항 외 11곳' 은 한 마디가
+    **503px** 다. 375px 화면에서 `overflow-x:visible` 이면 페이지가 통째로 밀린다 —
+    넓은 표를 `.tw` 로 감싸는 것과 같은 규칙으로 상자 안에서만 넘기게 한다.
+    """
+    css = brief._CSS
+    box = [b for b in css.split('}') if '.pathbox' in b]
+    assert box, '.pathbox 규칙이 없다'
+    assert 'overflow-x:auto' in box[0].replace(' ', ''), box[0]
+    assert 'max-width:100%' in box[0].replace(' ', ''), box[0]

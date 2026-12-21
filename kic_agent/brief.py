@@ -315,7 +315,12 @@ h3 { font-size:1rem; margin:1.5rem 0 .5rem }
 .item { border:1px solid var(--line); border-left:3px solid var(--act);
         border-radius:.4rem; padding:.9rem 1rem; margin:0 0 1rem; background:var(--box) }
 /* 근거 경로 그림 (#035). 라이브러리 없이 HTML/CSS 로만 — 외부 요청 0건을 지킨다 */
-.pathbox { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; margin:.15rem 0 .35rem }
+/* 마디가 길면 **상자 안에서** 가로로 넘긴다 — 페이지가 밀리면 안 된다.
+   '부패방지 및 국민권익위원회의 설치와 운영에 관한 법률 제27조 제3항 외 11곳' 은 한 마디가
+   503px 다. 375px 휴대폰에서 `overflow-x:visible` 이면 페이지 전체가 가로 스크롤된다.
+   넓은 표를 `.tw` 로 감싸는 것과 같은 규칙이다. */
+.pathbox { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; margin:.15rem 0 .35rem;
+           overflow-x:auto; max-width:100% }
 .pn { padding:.2rem .5rem; border:1px solid var(--line); border-radius:.3rem;
       background:var(--bg); font-size:.86rem; white-space:nowrap }
 .pn-law_changed { border-color:var(--act); color:var(--act); font-weight:600 }
