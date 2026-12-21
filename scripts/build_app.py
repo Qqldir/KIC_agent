@@ -413,6 +413,7 @@ def build() -> dict:
         raise SystemExit('app.html 에서 <script> 를 못 찾았다')
     html = html.replace('\n<script>', '\n' + inject, 1)
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.with_name('service_logo.png').write_bytes((ROOT / 'web' / 'service_logo.png').read_bytes())
     OUT.write_text(html, encoding='utf-8')
     return data
 

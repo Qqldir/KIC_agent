@@ -1,0 +1,66 @@
+﻿[2026-12-22 04:46:41] ──────── 자정 실행 시작
+[2026-12-22 04:46:41] 시작 1 수집·영향 분석
+    2026-12-22 2026-12-22
+    130
+    국가재정법 2026-12-22 0 0
+    국가재정법 2026-12-22 0 0
+    국가재정법 2026-12-22 0 0
+      갈래 C 제외(이미 추적 중 — 갈래 A 소관): ['국가재정법']
+[2026-12-22 04:46:46] 완료 1 수집·영향 분석 (5.1초)
+[2026-12-22 04:46:46] 시작 2 화면 데이터 생성
+    C:\Users\삐약이\KIC_agent\site\app\index.html  (1350KB)
+      법령 변경 586건 · 브리핑 18일 · 연결 167 · 판정 565 · 결정 0
+[2026-12-22 04:46:51] 완료 2 화면 데이터 생성 (4.5초)
+[2026-12-22 04:46:51] 시작 3 화면 로직 검증
+    Regwatch UI checks passed
+[2026-12-22 04:46:51] 완료 3 화면 로직 검증 (0.5초)
+[2026-12-22 04:46:51] 시작 4 운영 배포
+    Vercel CLI 69.6.1
+    Deploying kic-regwatch
+    Uploading [--------------------] (0.0B/4MB)
+    Uploading [=====---------------] (1.0MB/4MB)
+    Uploading [==========----------] (2.0MB/4MB)
+    Uploading [===============-----] (3.0MB/4MB)
+    Uploading [====================] (4.0MB/4MB)
+      Inspect         https://vercel.com/gamja7/kic-regwatch/F23GGJyJCDTJvboartknDtqC5xq4
+      Production      https://kic-regwatch-93et3z111-gamja7.vercel.app
+    Building…
+    Building…
+    Running build in Washington, D.C., USA (East) – iad1
+    Build machine configuration: 2 cores, 8 GB
+    Retrieving list of deployment files...
+    Concatenating deployment archive files...
+    Extracting deployment files...
+    Extracted 197 deployment files...
+    Restored build cache from previous deployment (AomsRMGUUp3sK3YXNeqfG72Y92zL)
+    Running "vercel build"
+    Vercel CLI 69.4.0
+    Installing dependencies...
+    npm warn Unknown env config "cache-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    up to date in 516ms
+    14 packages are looking for funding
+    run `npm fund` for details
+    npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+    npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+    npm warn install-scripts
+    npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+    Build Completed in /vercel/output [2s]
+    Deploying outputs...
+    [2K[1A[2K[G  Production      https://kic-regwatch-93et3z111-gamja7.vercel.app
+    Completing…
+    ▲ Aliased         https://kic-regwatch.vercel.app
+    System.Management.Automation.RemoteException
+    ✓ Ready in 13s
+    System.Management.Automation.RemoteException
+    Next steps:
+    - Automatically deploy changes on every push by connecting Git:
+      vercel git connect
+    - Check the production response:
+      vercel curl https://kic-regwatch.vercel.app
+    - View build logs:
+      vercel inspect kic-regwatch-93et3z111-gamja7.vercel.app --logs
+    - Create a new deployment from the same source:
+      vercel redeploy kic-regwatch-93et3z111-gamja7.vercel.app
+    https://kic-regwatch-93et3z111-gamja7.vercel.app
+[2026-12-22 04:47:09] 완료 4 운영 배포 (17.2초)
+[2026-12-22 04:47:09] ──────── 끝 (성공)

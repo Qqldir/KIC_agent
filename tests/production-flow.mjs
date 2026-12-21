@@ -29,7 +29,7 @@ let w=await open();
 const q=s=>w.document.querySelector(s), click=t=>[...w.document.querySelectorAll('button')].find(b=>b.textContent.trim()===t).click();
 for(let i=0;i<3;i++){
  const select=q('.intent');select.selectedIndex=i;
- const mode=select.selectedOptions[0].textContent.trim();
+ const mode=select.options[select.selectedIndex].textContent.trim();
  const label=(i===1?'[대비표 검증 · ':'[출처 검증 · ')+mode+' · 업무 판단 아님]';
  if([...w.document.querySelectorAll('.cmt')].some(c=>c.textContent.includes(label))){console.log(mode,'already saved');continue}
  q('.access').value=code;click('초안 생성');

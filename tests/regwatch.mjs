@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const html=fs.readFileSync('site/app/index.html','utf8');
+assert.match(html,/김준법 · 준법지원실 · 관리자/);
+assert.match(html,/<b>박검토<\/b>/);
 const nodes={};
 const document={querySelectorAll:()=>[],getElementById(id){
  return nodes[id]??={classList:{remove(){},add(){}},addEventListener(){},focus(){},scrollIntoView(){},replaceChildren(){}};
@@ -9,6 +11,7 @@ const document={querySelectorAll:()=>[],getElementById(id){
 const ctx=vm.createContext({document,window:{scrollTo(){}},assert,clearTimeout(){},setTimeout(){},console});
 for(const [,code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(code,ctx);
 vm.runInContext(`
+assert.equal(ME.name,'김준법');
 for(const [key,fn] of Object.entries(VIEWS)){
  if(key==='lawDetail') continue;
  const output=fn();

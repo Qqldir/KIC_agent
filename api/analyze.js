@@ -72,14 +72,13 @@ export default async function handler(req,res){
      }else{
        const valid=/^다만,.*12주\s*이내\s*또는\s*32주\s*이후.*모성보호시간.*신청.*승인(?:해야|하여야) 한다[.]$/.test(text)&&!text.includes('검진')&&text.match(/\d+/g)?.join(',')==='12,32';
        const clause=valid?text:'다만, 임신 후 12주 이내 또는 32주 이후에 있는 직원이 모성보호시간의 사용을 신청하면 이를 승인하여야 한다.';
-       text='제17조 제2항 · 조건부 개정안'+(valid?'':' (규칙 기반 보완)')+'\n\n현행\n'+scope.part+'\n\n개정안\n'+scope.part+' '+clause+'\n\n사유 · 지정 기간의 사용 신청에 대한 승인 의무를 명시합니다.\n'+basis;
+       const header='제17조 제2항 · 조건부 개정안'+(valid?'':' (규칙 기반 보완)');
+       const current=scope.part.replace(/\s+/g,' ').replaceAll('|','｜');
+       const proposed=current+' '+clause;
+       const body=table?' · 신구조문대비표\n\n| 현행 내규 | 조건부 개정안 |\n|---|---|\n| '+current+' | '+proposed+' |\n\n개정 사유':
+         '\n\n현행\n'+scope.part+'\n\n개정안\n'+scope.part+' '+clause+'\n\n사유';
+       text=header+body+' · 지정 기간의 사용 신청에 대한 승인 의무를 명시합니다.\n'+basis;
      }
-   }
-   if(table&&!scope.covered){
-     const [header,body]=text.split('\n\n현행\n');
-     const [pair,reason]=body.split('\n\n사유 · ');
-     const [current,proposed]=pair.split('\n\n개정안\n').map(x=>x.replace(/\s+/g,' ').replaceAll('|','｜'));
-     text=header+' · 신구조문대비표\n\n| 현행 내규 | 조건부 개정안 |\n|---|---|\n| '+current+' | '+proposed+' |\n\n개정 사유 · '+reason;
    }
    if(scope?.single&&!minimal){
      const clean=text.replace(/[*\s「」]/g,'');
