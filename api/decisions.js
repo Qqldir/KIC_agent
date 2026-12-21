@@ -43,8 +43,12 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const rows = await sql`SELECT finding_key, title, decision, who, note, decided_at
-                             FROM decisions ORDER BY decided_at DESC LIMIT 300`;
-      return res.status(200).json({ storage: true, rows });
+                             FROM decisions ORDER BY decided_at DESC, id DESC LIMIT 300`;
+      // A case can remain active after its last transition drops out of the history page.
+      const states = await sql`SELECT DISTINCT ON (finding_key) finding_key, decision
+                               FROM decisions WHERE decision <> '저장'
+                               ORDER BY finding_key, decided_at DESC, id DESC`;
+      return res.status(200).json({ storage: true, rows, states });
     }
 
     if (req.method === 'POST') {
@@ -52,12 +56,13 @@ export default async function handler(req, res) {
       const key = String(b.key || '').slice(0, 64);
       const decision = String(b.decision || '').slice(0, 32);
       const who = String(b.who || '').slice(0, 64) || '이름 없음';
-      if (!key || !['저장', '검토 완료'].includes(decision)) {
-        return res.status(400).json({ error: 'key 와 decision(저장|검토 완료)이 필요합니다' });
+      if (!key || !['저장', '검토 중', '부서 협의', '검토 완료', '반영 확인', '영향 없음 종결'].includes(decision)) {
+        return res.status(400).json({ error: '사건 키와 유효한 처리 단계를 지정하세요' });
       }
+      if (String(b.note || '').length > 12000) return res.status(400).json({error:'검토 의견은 12,000자까지 저장 가능합니다.'});
       const [row] = await sql`INSERT INTO decisions (finding_key, title, decision, who, note)
         VALUES (${key}, ${String(b.title || '').slice(0, 300)}, ${decision}, ${who},
-                ${String(b.note || '').slice(0, 2000)})
+                ${String(b.note || '')})
         RETURNING finding_key, title, decision, who, note, decided_at`;
       return res.status(200).json({ storage: true, saved: true, row });
     }

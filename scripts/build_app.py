@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from kic_agent import config  # noqa: E402
-from kic_agent.branches.a_law_change import RELATION_KO  # noqa: E402
+from kic_agent.branches.a_law_change import RELATION_KO, review_draft  # noqa: E402
 from kic_agent.store import db  # noqa: E402
 
 OUT = ROOT / 'site' / 'app' / 'index.html'
@@ -109,9 +109,78 @@ def _impact(conn, f, names: dict) -> dict:
     }
 
 
+def follow_up(conn, finding, event):
+    """Report later versions separately. Never overwrite a reviewer's decision."""
+    if finding['verdict'] not in ACTION or not finding['article_key']:
+        return None
+    if finding['reg_id']=='exec_pay_rule' and finding['article_key']=='별표1':
+        import csv
+        path = ROOT / 'analysis' / 'pay_link.csv'
+        match = re.search(r'사장: .*?→ 약 ([0-9,]+)', finding['draft_text'] or '')
+        if path.exists() and match:
+            year = str(event['effective'])[:4]
+            with path.open(encoding='utf-8-sig') as fp:
+                row = next((v for v in csv.DictReader(fp) if v['year']==year), None)
+            version = conn.execute("SELECT revised_on FROM reg_versions WHERE reg_id=? "
+                                   "AND revised_on>? AND substr(revised_on,1,4)=? "
+                                   "ORDER BY revised_on LIMIT 1",
+                                   (finding['reg_id'],event['detected_on'],year)).fetchone()
+            if row and version and row['kic_ceo_annual_k'].isdigit():
+                proposed = int(match[1].replace(',', ''))
+                actual = int(row['kic_ceo_annual_k'])
+                return {'day':version[0],'status':'연간 보수 일치 후보' if actual==proposed
+                        else '연간 보수와 추정액 차이 · 산식 확인',
+                        'current':f'{year}년 사장 보수 {actual:,}천 원 · 단순 연동 추정 {proposed:,}천 원 '
+                                  f'· 차이 {actual-proposed:+,}천 원 (연도별 비교 자료, 의결 여부 별도 확인)'}
+    rows = conn.execute("""
+        SELECT v.revised_on,u.hang,u.text FROM reg_versions v
+        JOIN reg_units u ON u.reg_id=v.reg_id AND u.version_date=v.version_date
+        WHERE v.reg_id=? AND u.article_key=? AND v.revised_on IS NOT NULL
+        ORDER BY v.revised_on,u.hang
+    """, (finding['reg_id'],finding['article_key']))
+    versions = {}
+    for day, _, text in rows:
+        versions[day] = versions.get(day,'') + text
+    before = [s for d,s in versions.items() if d <= event['detected_on']]
+    later = [(d,s) for d,s in versions.items() if d > event['detected_on']]
+    if not later or not before:
+        return {'status':'후속 조문 대조 자료 부족'}
+    compact = lambda s: re.sub(r'\s+', '', s)
+    old = compact(before[-1])
+    day, current = later[-1]
+    status = '후속 조문 동일' if old == compact(current) else '후속 변경 · 반영 여부 검토'
+    evidence = json.loads(finding['evidence_json'] or '{}')
+    law = compact((evidence.get('law') or [''])[-1])
+    # Check only the matching benefits clause, never unrelated check-up intervals.
+    if '모성보호시간' in old and '모성보호시간' in law and '승인해야한다' in law:
+        def covered(text):
+            return any(all(token in clause for token in
+                       ('모성보호시간','12주이내또는32주이후','신청'))
+                       and re.search('승인(해야|하여야)한다', clause)
+                       for clause in re.split('[①-⑳]', compact(text)))
+        if covered(current) and not covered(old):
+            status = '승인 조건 반영 후보 · 담당자 확인 필요'
+    elif len(law)>25 and law in compact(current) and law not in old:
+        status = '변경 문구 반영 후보 · 담당자 확인 필요'
+    return {'status':status,'day':day,'current':current}
+
+
+def law_relation(conn, lid, findings):
+    methods = {json.loads(f['evidence_json'] or '{}').get('link_method') for f in findings}
+    if 'delegation' in methods:
+        return '위임 경로'
+    links = conn.execute("SELECT relation_type,status FROM links WHERE law_id=? AND status!='rejected'", (lid,)).fetchall()
+    confirmed = {r[0] for r in links if r[1] in ('auto_confirmed','confirmed')}
+    if 'direct_ref' in confirmed: return '직접 인용'
+    if 'benchmark' in confirmed: return '준용·참고'
+    return '관련 후보' if links or findings else '연결 미확인'
+
+
 def build_laws(conn, names: dict) -> list[dict]:
     """change_events + findings -> 화면의 '법률 변경' 목록. 최근 것부터."""
     out = []
+    state = ROOT/'analysis/watch.json'
+    watch = json.loads(state.read_text()) if state.exists() else {}
     rows = conn.execute(
         "SELECT * FROM change_events WHERE source IN ('law','new_law') "
         'ORDER BY detected_on DESC, event_id DESC').fetchall()
@@ -127,6 +196,14 @@ def build_laws(conn, names: dict) -> list[dict]:
             fs = conn.execute("SELECT * FROM findings WHERE detected_on = ? AND branch = 'C'",
                               (e['detected_on'],)).fetchall()
         imps = [_impact(conn, f, names) for f in fs]
+        for item, finding in zip(imps, fs):
+            item['later'] = follow_up(conn, finding, e)
+        priority = ['신설 필요', '수정 필요', '기준 차이', '검토 필요', '영향 없음']
+        imps.sort(key=lambda i: priority.index(i['verdict']) if i['verdict'] in priority else 3)
+        for i in imps:
+            if re.search(r'\b[a-z]+: .*→', i['draft']):
+                i['draft'] = review_draft(i['kic'], i['new'], i['art'])
+                i['reason'] = i['reason'].split('법령에만 있는')[0] + ' 적용 조건과 의무 수준을 확인하세요.'
         acts = [i for i in imps if i['verdict'] in ('수정 필요', '신설 필요', '기준 차이')]
         summary = diff.get('summary', '')
         out.append({
@@ -136,8 +213,9 @@ def build_laws(conn, names: dict) -> list[dict]:
             'type': (ver['change_kind'] if ver else '') or ('제정' if e['source'] == 'new_law' else ''),
             'summary': re.sub(r'^.*?:\s*', '', summary) if ':' in summary else summary,
             'stat': summary.split(': ')[-1] if ': ' in summary else '',
-            'analysis': '영향 있음' if acts else ('영향 없음' if imps else '미완료'),
-            'review': '검토 필요' if acts else '검토 완료',
+            'relation': law_relation(conn, e['object_id'], fs),
+            'analysis': '영향 있음' if acts else ('영향 없음' if imps and all(i['verdict']=='영향 없음' for i in imps) else ('확인 필요' if imps else ('조문 미검출' if watch.get('since','9999') <= e['detected_on'] <= watch.get('checked','') and e['source']=='law' else '판정 기록 없음'))),
+            'review': '검토 필요' if acts else ('확인 필요' if any(i['verdict']!='영향 없음' for i in imps) else '검토 기록 없음'),
             'flow': FLOW_KO.get(fs[0]['branch'] if fs else 'A', 'flow 1'),
             'detected': e['detected_on'], 'impacts': imps,
             'ai': _ai(imps), 'comments': [],
@@ -210,14 +288,35 @@ def build_graph(conn, names: dict) -> dict:
                       'g': _group(r['law_name'] or ''), 't': 'law'})
     for r in conn.execute('SELECT DISTINCT reg_id FROM links'):
         nodes.append({'id': 'R' + r['reg_id'], 'l': names.get(r['reg_id'], r['reg_id']),
-                      'g': 'rule', 't': 'rule'})
+                      'g': 'rule', 't': 'rule',
+                      'arts': conn.execute('SELECT COUNT(DISTINCT article_key) FROM reg_units '
+                                           'WHERE reg_id=? AND version_date=(SELECT MAX(version_date) '
+                                           'FROM reg_units WHERE reg_id=?)', (r['reg_id'],)*2).fetchone()[0]})
     edges = []
     for r in conn.execute(
             'SELECT reg_id, law_id, relation_type, status, COUNT(*) n FROM links '
             'WHERE law_id IS NOT NULL GROUP BY 1,2,3,4'):
         edges.append(['R' + r['reg_id'], 'L' + r['law_id'], r['relation_type'],
                       r['status'], r['n']])
-    return {'nodes': nodes, 'edges': edges}
+    articles = {}
+    for row in conn.execute("SELECT * FROM links WHERE law_id IS NOT NULL ORDER BY link_id"):
+        rid = 'R' + row['reg_id']
+        target = row['law_name'] or ''
+        for key, suffix in [('jo', '조'), ('hang_law', '항'), ('ho_law', '호')]:
+            if row[key]:
+                target += f" 제{row[key]}{suffix}"
+                if key == 'jo' and row['jo_branch']:
+                    target += f"의{row['jo_branch']}"
+        if row['law_annex_no']:
+            target += f" 별표 {row['law_annex_no']}"
+        relation = RELATION_KO.get(row['relation_type'], row['relation_type'])
+        if row['status'] == 'candidate':
+            relation = '후보 · ' + relation
+        links = articles.setdefault(rid, {}).setdefault(row['article_key'] or '전체', [])
+        links.append([target, relation, row['confidence'] or 0, 'L' + row['law_id']])
+    return {'nodes': nodes, 'edges': edges, 'articles': {
+        rid: [{'a': key, 'laws': refs} for key, refs in groups.items()]
+        for rid, groups in articles.items()}}
 
 
 def build_judge(conn, names: dict) -> list[dict]:
@@ -248,12 +347,55 @@ def build_judge(conn, names: dict) -> list[dict]:
     return out
 
 
+def linked_versions(conn):
+    """Index linked articles by revision. Share identical text across versions."""
+    texts = {'': 0}
+    refs = []
+    for link in conn.execute("""
+        SELECT DISTINCT reg_id, article_key, law_id, law_name, jo, jo_branch,
+                        hang_law, ho_law, relation_type, status
+        FROM links WHERE jo IS NOT NULL AND law_id IS NOT NULL AND status != 'rejected'
+    """):
+        versions = []
+        for v in conn.execute("""
+            SELECT mst,effective,promulgated FROM law_versions WHERE law_id=?
+            ORDER BY effective DESC,promulgated DESC,CAST(mst AS INTEGER) DESC
+        """, (link['law_id'],)):
+            units = conn.execute("""
+                SELECT text,hang,ho FROM law_units
+                WHERE law_id=? AND mst=? AND jo=? AND jo_branch=? ORDER BY hang,ho
+            """, (link['law_id'],v['mst'],link['jo'],link['jo_branch'] or 0))
+            text = ' '.join(u['text'] for u in units if u['text']
+                            and (not link['hang_law'] or link['hang_law']==u['hang'])
+                            and (not link['ho_law'] or link['ho_law']==u['ho']))
+            versions.append([v['effective'],v['promulgated'],v['mst'],texts.setdefault(text,len(texts))])
+        refs.append({**dict(link), 'versions': versions})
+    return {'texts': list(texts), 'refs': refs}
+
+
+def reference_versions(conn):
+    # Preserve empty revisions too: never fall back to a repealed paragraph.
+    return [dict(row) for row in conn.execute('''
+        SELECT v.effective AS day, v.promulgated AS pub, v.mst,
+               MAX(CASE WHEN u.hang=1 THEN u.text END) AS base,
+               MAX(CASE WHEN u.hang=4 THEN u.text END) AS cap
+        FROM law_versions v LEFT JOIN law_units u ON u.law_id=v.law_id
+          AND u.mst=v.mst AND u.jo=60 AND u.jo_branch=0 AND u.hang IN (1,4)
+        WHERE v.law_id='001872'
+        GROUP BY v.mst, v.effective, v.promulgated
+        ORDER BY v.effective DESC, v.promulgated DESC, CAST(v.mst AS INTEGER) DESC
+    ''')]
+
+
 def build() -> dict:
     with db.connect() as conn:
         names = {r['reg_id']: r['name'] for r in conn.execute('SELECT reg_id, name FROM regulations')}
         data = {
             'built': datetime.now().strftime('%Y-%m-%d %H:%M'),
             'counts': counts(conn),
+            'annual': reference_versions(conn),
+            'references': linked_versions(conn),
+            'watch': json.loads((ROOT/'analysis/watch.json').read_text()) if (ROOT/'analysis/watch.json').exists() else None,
             'laws': build_laws(conn, names),
             'brief': build_brief(conn),
             'graph': build_graph(conn, names),

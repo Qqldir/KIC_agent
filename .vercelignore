@@ -20,3 +20,8 @@ requirements.txt
 site/briefings/
 site/index.html
 site/mockup.html
+
+.env*
+.claude/
+.pytest_cache/
+

@@ -68,6 +68,28 @@ def load_law_pool(conn: sqlite3.Connection) -> int:
     return len(rows)
 
 
+def insert_version(conn, v):
+    conn.execute('INSERT OR IGNORE INTO laws (law_id, name, short_name, ministry, kind) '
+                 'VALUES (?, ?, ?, ?, ?)',
+                 (v.law_id, v.name, v.short_name, v.ministry, v.kind))
+    conn.execute('INSERT OR REPLACE INTO law_versions '
+                 '(law_id, mst, effective, promulgated, change_kind, reason_text) '
+                 'VALUES (?, ?, ?, ?, ?, ?)',
+                 (v.law_id, v.mst, v.effective, v.promulgated, v.change_kind, v.reason))
+    conn.executemany(
+        'INSERT OR REPLACE INTO law_units (law_id, mst, jo, jo_branch, hang, ho, '
+        'jo_title, text, amend_tags, jo_key, moved_from, moved_to, changed_flag, '
+        'unit_eff) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [(v.law_id, v.mst, u.jo, u.jo_branch, u.hang, u.ho, u.jo_title, u.text,
+          ' '.join(u.tags), u.jo_key, u.moved_from, u.moved_to, u.changed_flag,
+          u.unit_eff) for u in v.units])
+    conn.executemany(
+        'INSERT OR REPLACE INTO law_annexes (law_id, mst, no, branch, kind, title, '
+        'text, unit_eff) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [(v.law_id, v.mst, a.no, a.branch, a.kind, a.title, a.text, a.unit_eff)
+         for a in v.annexes])
+
+
 def load_law_versions(conn: sqlite3.Connection) -> int:
     n = 0
     for folder in sorted(p for p in config.LAW_DIR.iterdir()
@@ -79,25 +101,7 @@ def load_law_versions(conn: sqlite3.Connection) -> int:
                 continue        # 법령 본문이 아닌 응답 — 폴더 이름으로 걸러도 남는 것 대비
             if not v.law_id:
                 continue
-            conn.execute('INSERT OR IGNORE INTO laws (law_id, name, short_name, ministry, kind) '
-                         'VALUES (?, ?, ?, ?, ?)',
-                         (v.law_id, v.name, v.short_name, v.ministry, v.kind))
-            conn.execute('INSERT OR REPLACE INTO law_versions '
-                         '(law_id, mst, effective, promulgated, change_kind, reason_text) '
-                         'VALUES (?, ?, ?, ?, ?, ?)',
-                         (v.law_id, v.mst, v.effective, v.promulgated, v.change_kind, v.reason))
-            conn.executemany(
-                'INSERT OR REPLACE INTO law_units (law_id, mst, jo, jo_branch, hang, ho, '
-                'jo_title, text, amend_tags, jo_key, moved_from, moved_to, changed_flag, '
-                'unit_eff) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [(v.law_id, v.mst, u.jo, u.jo_branch, u.hang, u.ho, u.jo_title, u.text,
-                  ' '.join(u.tags), u.jo_key, u.moved_from, u.moved_to, u.changed_flag,
-                  u.unit_eff) for u in v.units])
-            conn.executemany(
-                'INSERT OR REPLACE INTO law_annexes (law_id, mst, no, branch, kind, title, '
-                'text, unit_eff) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [(v.law_id, v.mst, a.no, a.branch, a.kind, a.title, a.text, a.unit_eff)
-                 for a in v.annexes])
+            insert_version(conn, v)
             n += 1
     conn.commit()
     return n
@@ -245,3 +249,5 @@ if __name__ == '__main__':
         config.say(f'\n{config.DB_PATH}')
         for table, n in db.counts(c).items():
             config.say(f'  {table:14s} {n}')
+
+

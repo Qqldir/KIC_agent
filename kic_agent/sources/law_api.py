@@ -92,10 +92,12 @@ def list_promulgated(date: str, to_date: str | None = None, use_cache: bool = Tr
     while page <= 50:
         text = call('lawSearch.do', target='eflaw', type='JSON', display=100,
                     nw='1,2,3', ancYd=rng, page=page)
-        got = _as_list((json.loads(text).get('LawSearch') or {}).get('law'))
+        search = json.loads(text).get('LawSearch') or {}
+        if 'totalCnt' not in search: raise ValueError('Missing LawSearch total')
+        got = _as_list(search.get('law'))
         rows += got
-        if len(got) < 100:
-            break
+        if len(rows) == int(search['totalCnt']): break
+        if len(got) < 100: raise ValueError('Incomplete LawSearch response')
         page += 1
         time.sleep(0.3)
     if to_date is None:

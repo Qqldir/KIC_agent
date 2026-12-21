@@ -169,7 +169,7 @@ def _clear_day(conn, day: str) -> None:
     conn.commit()
 
 
-def _save_event(conn, day: str, change, source: str) -> int:
+def _save_event(conn, day: str, change, source: str, *, commit=True) -> int:
     cur = conn.execute(
         'INSERT INTO change_events (detected_on, source, object_id, version_key, promulgated, '
         'effective, diff_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -177,7 +177,8 @@ def _save_event(conn, day: str, change, source: str) -> int:
          json.dumps({'summary': change.summary(),
                      'units': [{'kind': u.kind, 'label': u.label, 'tidy_only': u.tidy_only}
                                for u in change.units]}, ensure_ascii=False)))
-    conn.commit()
+    if commit:
+        conn.commit()
     return cur.lastrowid
 
 
@@ -193,7 +194,7 @@ def _save_reg_event(conn, day: str, rc) -> int:
     return cur.lastrowid
 
 
-def _save_findings(conn, day: str, findings: list[Finding], change=None) -> None:
+def _save_findings(conn, day: str, findings: list[Finding], change=None, *, commit=True) -> None:
     """판정을 findings 표에 넣는다. `change` 가 있으면 그 change_event 에 묶는다.
 
     flow 2(내규 변경)와 갈래 C(새 법령)는 LawChange 가 없으므로 event_id 없이 넣는다 —
@@ -219,7 +220,8 @@ def _save_findings(conn, day: str, findings: list[Finding], change=None) -> None
                       'path': [[n.label, n.kind, n.via] for n in f.path]},
                      ensure_ascii=False),
           f.draft_text, f.due_date, f.confidence, f.branch) for f in findings])
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 if __name__ == '__main__':

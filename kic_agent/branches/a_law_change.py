@@ -547,20 +547,36 @@ def _judge(conn, change: LawChange, touched: list[UnitChange], link: sqlite3.Row
 
 
 def _draft(link, law_label: str, reg_text: str, law_text: str, diff) -> str:
-    """수정안 초안 (규칙판). 신구 대조 형식으로, 바꿀 값만 짚어 준다.
+    return review_draft(reg_text, law_text, law_label)
 
-    M0에서는 LLM을 쓰지 않으므로 문장을 새로 쓰지 않고 '무엇을 무엇으로' 만 적는다.
-    """
-    pairs = []
-    for b in sorted(diff.only_b):
-        kind = b.split(':', 1)[0]
-        was = [a.split(':', 1)[1] for a in sorted(diff.only_a) if a.startswith(kind + ':')]
-        pairs.append(f'  - {kind}: ' + (f'{", ".join(was)} → ' if was else '신설 → ')
-                     + b.split(':', 1)[1])
-    return (f'[{link["reg_id"]} {link["article_key"]}] {law_label} 개정 반영 (초안)\n'
-            f'바꿀 값:\n' + '\n'.join(pairs)
-            + f'\n\n현행(KIC): {reg_text[:300]}'
-              f'\n개정(법령): {law_text[:300]}')
+
+def review_draft(reg_text: str, law_text: str, law_label: str) -> str:
+    """단위가 같아도 서로 다른 의무의 수치를 치환하지 않는다."""
+    import re
+    if '육아시간' in reg_text and '육아시간' in law_text:
+        def term(text):
+            matches = re.findall(r'(\d+)\s*개월', text)
+            return matches[0] if len(matches) == 1 else None
+
+        old, new = term(reg_text), term(law_text)
+        if old and new and old != new:
+            return (f'{law_label} · 육아시간 사용 기간 {old}개월 → {new}개월\n'
+                    f'기간 외에 연령·학년 조건도 별도로 검토하세요.\n'
+                    f'현행 내규\n{reg_text}\n법령 근거\n{law_text}')
+    if ('모성보호시간' in reg_text and '모성보호시간' in law_text
+            and '승인' in law_text and '승인' not in reg_text
+            and re.search(r'12주\s*이내\s*또는\s*32주\s*이후', law_text)
+            and '승인해야 한다' in law_text):
+        clause = next((s.strip() for s in re.split(r'(?=[①-⑳])', reg_text)
+                       if '모성보호시간' in s and '검진휴가' not in s), '')
+        if clause.startswith('②') and clause.endswith('다.'):
+            return (f'{law_label} · 준용 범위와 승인 의무 적용 여부 확인 후 채택\n'
+                    f'현행\n{clause}\n개정안\n{clause} 다만, 임신 후 12주 이내 또는 '
+                    '32주 이후에 있는 여직원이 모성보호시간의 사용을 신청하면 이를 승인하여야 한다.\n'
+                    '제1항의 검진 주기는 변경 대상에서 제외합니다.')
+    return (f'{law_label} · 적용 대상과 조건을 대조한 후 문안을 작성하세요.\n'
+            f'현행 내규\n{reg_text}\n법령 근거\n{law_text}')
+
 
 
 def _iso(yyyymmdd: str) -> str:

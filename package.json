@@ -4,6 +4,17 @@
   "type": "module",
   "description": "KIC 규정 개정 영향 분석 에이전트 — 데모 화면과 결정 저장 API",
   "dependencies": {
-    "@neondatabase/serverless": "^0.10.4"
+    "@neondatabase/serverless": "^0.10.4",
+    "@vercel/oidc": "^6.0.6"
+  },
+  "devDependencies": {
+    "cfb": "^1.2.2",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "jsdom": "^26.1.0",
+    "pdfjs-dist": "^5.4.624"
+  },
+  "scripts": {
+    "documents": "esbuild web/document.js --bundle --platform=browser --format=esm --external:./pdf.js --outfile=site/app/document.js --minify && node scripts/pdf-assets.mjs"
   }
 }
