@@ -41,3 +41,8 @@ site/
 # 매일 실행 로그 (#034). 기계마다 다르고 계속 늘어난다.
 analysis/daily.log
 analysis/daily.stdout.log
+
+# 원격 접속 메모 (#034). Tailscale 주소·호스트명·계정명·'비밀번호 인증 켜짐'이 적혀 있다.
+# 저장소를 공개로 돌리면 **git 히스토리에서 못 지운다.** 넣고 싶으면: git add -f REMOTE.md
+# (비공개 유지나 Collaborator 초대 방식이면 넣어도 된다. TODO.md T2 참고)
+REMOTE.md

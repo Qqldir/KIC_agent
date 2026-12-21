@@ -34,6 +34,29 @@ from ..parse.regulation_pdf import parse
 NORM_MATCH_MIN = 0.99      # 규범 요소가 이 점수 이상이면 '이미 맞춰져 있다'로 본다
 TERM_DRIFT_MIN_UNITS = 3   # 용어 일괄 치환으로 보려면 바뀐 단위가 최소 이만큼 (B17)
 
+# 관계 유형의 사람 말 이름. **여기가 유일한 출처다** — `brief.RELATION_LABEL` 이 이것을 쓴다.
+RELATION_KO = {
+    'direct_ref': '직접 인용·위임', 'wording': '문구 차용',
+    'benchmark': '준용·벤치마크', 'numeric': '수치 연동',
+}
+
+
+def _reg_name(reg_id: str) -> str:
+    """내규 id -> 사람이 읽는 이름. 등록되지 않은 것은 id 를 그대로 보여 준다(B16)."""
+    return config.REGULATIONS.get(reg_id, {}).get('name', reg_id)
+
+
+@dataclass
+class PathNode:
+    """근거 경로의 마디 하나 (#035).
+
+    '왜 이 조문이 영향을 받나'를 **글이 아니라 사슬**로 보여 주기 위한 것이다. #017이 이것을
+    '비용 대비 효과 1위'로 꼽았다 — 준법감시 담당자가 가장 먼저 묻는 것이 경로이기 때문이다.
+    """
+    label: str          # '한국투자공사법 제12조' · '위탁자산 평가세칙 제8조'
+    kind: str           # 'law_changed'(바뀐 조문) | 'law'(거쳐 가는 법령) | 'reg'(KIC 내규)
+    via: str = ''       # **이 마디로 오게 된 관계.** 첫 마디는 비어 있다
+
 
 @dataclass
 class Finding:
@@ -62,6 +85,9 @@ class Finding:
     # 검증(verify.py)이 날짜로 버전을 다시 찾으면 어긋난다 — 휴가세칙 2021-02판의 실제 개정일은
     # **2021-01-28**(월 경계, #020)이라 날짜로 찾으면 직전 판을 집어 '원문에 없다'가 된다(#031).
     reg_version: str = ''
+    # 근거 경로 (#035). **위임 사슬처럼 중간 마디가 있을 때만** 채운다 — 직접 인용은
+    # [법령 조문] → [KIC 조문] 두 마디뿐이라 `brief.path_of()` 가 필드에서 만들어 낸다.
+    path: list[PathNode] = field(default_factory=list)
 
     def as_row(self) -> dict:
         return {'branch': self.branch, 'reg_id': self.reg_id, 'article_key': self.article_key,
@@ -280,6 +306,17 @@ def _indirect(conn, change: LawChange, as_of: str, already: set) -> list[Finding
             if key in already or key in seen:
                 continue
             seen.add(key)
+            reg_label = f'{_reg_name(hit["reg_id"])} {hit["article_key"]}'.strip()
+            # 경로: [바뀐 하위 조문] → (위임) → [거쳐 가는 모법 조문들] → (관계) → [KIC 조문].
+            # `route` 의 **마지막 홉이 곧 via 노드**라 따로 덧붙이지 않는다 — 덧붙이면 같은
+            # 조문이 두 번 나온다(#035에서 이유 문장이 실제로 그랬다).
+            nodes = [PathNode(f'{change.law_name} {unit.label}', 'law_changed')]
+            for h in hit.get('route', []):
+                nodes.append(PathNode(f'{h["law_name"]} 제{h["jo"]}조', 'law',
+                                      via=f'위임({h["via_kind"]})'))
+            nodes.append(PathNode(reg_label, 'reg',
+                                  via=RELATION_KO.get(hit['relation_type'],
+                                                      hit['relation_type'])))
             out.append(Finding(
                 branch='A', reg_id=hit['reg_id'], article_key=hit['article_key'],
                 hang=hit['hang'] or 0, verdict='needs_review',
@@ -287,10 +324,11 @@ def _indirect(conn, change: LawChange, as_of: str, already: set) -> list[Finding
                 law_unit=unit.label, confidence=0.4, link_method='delegation',
                 due_date=_iso(change.effective),
                 evidence_law=[unit.new.text] if unit.new else [],
-                rationale=(f'{change.law_name} {norms.josa(unit.label, "이가")} 바뀌었다. KIC '
-                           f'{hit["article_key"]}는 이 조문을 직접 인용하지 않지만, '
-                           f'위임 사슬로 {hit["hops"]}홉 떨어져 닿는다 '
-                           f'({hit["path"]} → {hit["via_law"]} 제{hit["via_jo"]}조를 인용). '
+                path=nodes,
+                rationale=(f'{change.law_name} {norms.josa(unit.label, "이가")} 바뀌었다. '
+                           f'{reg_label}는 이 조문을 직접 인용하지 않지만, 위임 사슬로 '
+                           f'{hit["hops"]}홉 떨어져 닿는다 — '
+                           f'{" → ".join(n.label for n in nodes)}. '
                            f'경로가 맞는지 사람이 확인해야 한다.')))
     return out
 

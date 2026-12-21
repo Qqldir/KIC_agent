@@ -180,3 +180,45 @@ def test_build_writes_both_formats(conn, tmp_path, monkeypatch):
     brief.build(conn, '2024-07-02')
     assert (tmp_path / '2024-07-02.md').exists()
     assert (tmp_path / '2024-07-02.html').exists()
+
+
+# ---------- 담당 라우팅 (#036) ----------
+
+def test_소관을_아는_규정은_그대로_나온다():
+    assert brief.routing_of('inner_control_stand') == '준법지원실'
+    assert brief.routing_of('organization_rule') == '경영기획실'
+
+
+def test_소관을_모르면_통할_부서를_함께_적는다():
+    """'미확인'에서 끝내면 담당자가 **어디로 보낼지 모른다**. 통할은 틀릴 수 없는 정보다."""
+    out = brief.routing_of('vacation_rule')
+    assert '미확인' in out and '준법지원실' in out and '통할' in out
+
+
+def test_갈래_C도_통할_부서로_간다():
+    """새 내규를 만들어야 하는 건도 제정 통할은 준법지원실이다."""
+    assert '준법지원실' in brief.routing_of('')
+
+
+def test_소관을_짐작해_채우지_않았다():
+    """업무분장세칙으로 자동 생성하려 했으나 **소관 표시가 아니라 업무 주제**였다(#036).
+
+    '위탁자산'은 5개 부서에 나오고 임원보수규정·휴가세칙은 아예 안 나온다. 그래서 소관은
+    이사회 회의록으로 확인된 3개 그대로여야 한다 — 늘어났다면 짐작으로 채운 것이다.
+    """
+    assert len(config.REG_DEPT) == 3, config.REG_DEPT
+    for reg_id in ('vacation_rule', 'exec_pay_rule', 'security_rule',
+                   'entrusted_asset_valu_rule', 'work_assign_rule'):
+        assert reg_id not in config.REG_DEPT
+
+
+def test_통할_근거가_업무분장세칙_원문과_맞는다():
+    """**근거를 원문에 대 본다**(작업 규칙). 조 번호는 판마다 밀리므로 문구로 확인한다."""
+    from kic_agent.parse.regulation_pdf import parse
+    pdfs = sorted(config.DATA.glob('work_assign_rule/*.pdf'))
+    if not pdfs:
+        pytest.skip('업무분장세칙 PDF 가 없다')
+    arts = parse(str(pdfs[-1]))['articles']
+    hit = [a for a in arts.values() if config.REG_COORDINATOR in a['title']]
+    assert hit, f'{config.REG_COORDINATOR} 조문을 못 찾았다'
+    assert '내규(서식포함)의 제정' in hit[0]['text'], hit[0]['text'][:200]

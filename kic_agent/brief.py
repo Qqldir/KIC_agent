@@ -15,8 +15,10 @@
 '법 전체'를 인용한 연결이 그 법령의 어느 조문이 바뀌어도 걸리는 것이다(#014 한계). 그래서
 (규정, 법령) 기준으로 묶어 건수와 대표 이유만 보인다.
 
-담당 부서는 #003이 이사회 회의록에서 가린 것만 쓴다. 모르는 것은 **'미확인'으로 적는다** —
-짐작해 다른 부서로 보내는 것보다 낫다(`config.REG_DEPT` 주석).
+담당 부서는 #003이 이사회 회의록에서 가린 것만 쓴다(8개 중 3개). 나머지를 **짐작해 채우지는
+않는다** — 틀린 부서로 보내는 것보다 '미확인'이 낫다. 다만 거기서 끝내지 않고 **통할 부서를
+함께 적는다**(#036): 내규 제·개정은 전부 준법지원실이 통할한다(업무분장세칙 제33조 제13호).
+담당자가 알아야 하는 것은 '우리가 모른다'가 아니라 **어디로 보내느냐**다.
 """
 from __future__ import annotations
 
@@ -26,7 +28,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from . import config
-from .branches.a_law_change import Finding
+from .branches import a_law_change
+from .branches.a_law_change import Finding, PathNode
 from .detect import changes
 
 # 영향 보고서에 올리는 판정 (사람이 **결정할 것**)
@@ -38,10 +41,7 @@ VERDICT_LABEL = {
     'no_impact': '영향 없음',
     'needs_review': '확인 필요',
 }
-RELATION_LABEL = {
-    'direct_ref': '직접 인용·위임', 'wording': '문구 차용',
-    'benchmark': '준용·벤치마크', 'numeric': '수치 연동',
-}
+RELATION_LABEL = a_law_change.RELATION_KO      # 출처는 한 곳 (`branches/a_law_change.py`)
 
 
 # 갈래 -> flow 이름. 사람에게는 '갈래 A/B/C'가 아니라 'flow 1/2'로 보인다(#031 범위 결정).
@@ -65,8 +65,67 @@ def title_of(f: Finding) -> str:
     return f'{reg_name(f.reg_id)} {f.article_key}'.strip() or reg_name(f.reg_id)
 
 
+def path_of(f: Finding) -> list[PathNode]:
+    """근거 경로를 마디 목록으로 (#035). **'왜 이 조문인가'에 대한 답이다.**
+
+    위임 사슬처럼 중간 마디가 있으면 판정이 이미 `f.path` 에 담아 둔다. 직접 인용·문구 차용은
+    마디가 둘뿐이라 여기서 필드로 만든다 — 다섯 군데 판정 코드를 고치지 않으려고 그렇게 나눴다.
+
+    갈래 C(새 법령)는 **가리킬 KIC 조문이 아직 없는 것이 요점**이라 끝 마디를 '대응 내규 없음'
+    으로 둔다. 빈 마디를 넣으면 화살표가 허공을 가리킨다.
+    """
+    if f.path:
+        return list(f.path)
+    law = f'{f.law_name} {f.law_unit}'.strip()
+    rel = RELATION_LABEL.get(f.relation_type, f.relation_type)
+    if not f.reg_id:
+        return [PathNode(law, 'law_changed'), PathNode('대응 내규 없음', 'gap', via=rel)]
+    return [PathNode(law, 'law_changed'),
+            PathNode(f'{reg_name(f.reg_id)} {f.article_key}'.strip(), 'reg', via=rel)]
+
+
+def _path_html(f: Finding) -> str:
+    """경로 그림 (#035). **순수 HTML/CSS 로 그린다 — 외부 요청 0건을 깨지 않으려고.**
+
+    데모 사이트가 망 없이 열려야 한다는 불변식이 있다(#034, `tests/test_build_site.py`).
+    그래서 다이어그램 라이브러리를 쓰지 않는다. 좁은 화면에서는 가로 스크롤로 넘긴다.
+    """
+    nodes = path_of(f)
+    cells = []
+    for i, n in enumerate(nodes):
+        if i:
+            cells.append(f'<span class="pa" title="{_e(n.via)}">→'
+                         + (f'<em>{_e(n.via)}</em>' if n.via else '') + '</span>')
+        cells.append(f'<span class="pn pn-{_e(n.kind)}">{_e(n.label)}</span>')
+    return '<div class="pathbox">' + ''.join(cells) + '</div>'
+
+
+def _path_line(f: Finding) -> str:
+    """Markdown 한 줄짜리 경로. 마디 사이에 **무슨 관계로** 이어졌는지를 화살표 위에 적는다."""
+    nodes = path_of(f)
+    out = [f'`{nodes[0].label}`']
+    for n in nodes[1:]:
+        out.append(f'—({n.via})→' if n.via else '→')
+        out.append(f'`{n.label}`')
+    return ' '.join(out)
+
+
 def dept_of(reg_id: str) -> str:
+    """규정 소관부서. 이사회 회의록으로 확인된 것만 있다 (#003)."""
     return config.REG_DEPT.get(reg_id, '미확인')
+
+
+def routing_of(reg_id: str) -> str:
+    """브리핑에 적을 담당 — **'미확인'에서 끝내지 않는다** (#036).
+
+    담당자가 알아야 하는 것은 '우리가 모른다'가 아니라 **어디로 보내느냐**다. 소관을 몰라도
+    내규 제·개정은 전부 준법지원실이 통할하므로(업무분장세칙 제33조 제13호, 2021~2026 동문)
+    그쪽으로 보내면 된다. 소관을 **짐작해 채우지는 않는다** — 틀린 부서로 보내는 것보다 낫다.
+    """
+    dept = dept_of(reg_id)
+    if dept != '미확인':
+        return dept
+    return f'미확인 · 통할 {config.REG_COORDINATOR}'
 
 
 def reg_name(reg_id: str) -> str:
@@ -188,10 +247,11 @@ def to_markdown(brief: Brief) -> str:
         L.append(f'### {i}. {title_of(f)} — **{VERDICT_LABEL.get(f.verdict, f.verdict)}**')
         L.append('')
         L.append(f'- 경로: {flow_of(f)} ({FLOW_WHY.get(f.branch, "")})')
+        L.append(f'- 근거 경로: {_path_line(f)}')
         L.append(f'- 상위 규범: {f.law_name} {f.law_unit}')
         L.append(f'- 관계: {RELATION_LABEL.get(f.relation_type, f.relation_type)}'
                  f' / 연결 경로: {f.link_method} / 확신도 {f.confidence:.2f}')
-        L.append(f'- 대응 기한(시행일): **{f.due_date or "미정"}** / 담당: {dept_of(f.reg_id)}')
+        L.append(f'- 대응 기한(시행일): **{f.due_date or "미정"}** / 담당: {routing_of(f.reg_id)}')
         L.append(f'- 판정 이유: {f.rationale}')
         # 갈래 A의 `_judge` 는 근거를 [구 문구, 신 문구] 두 개로 넣는다 -> 신구 대조로 보인다
         if len(f.evidence_law) == 2 and not f.evidence_synth:
@@ -254,6 +314,15 @@ h3 { font-size:1rem; margin:1.5rem 0 .5rem }
 .act { color:var(--act) } .ok { color:var(--ok) } .rev { color:var(--rev) }
 .item { border:1px solid var(--line); border-left:3px solid var(--act);
         border-radius:.4rem; padding:.9rem 1rem; margin:0 0 1rem; background:var(--box) }
+/* 근거 경로 그림 (#035). 라이브러리 없이 HTML/CSS 로만 — 외부 요청 0건을 지킨다 */
+.pathbox { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; margin:.15rem 0 .35rem }
+.pn { padding:.2rem .5rem; border:1px solid var(--line); border-radius:.3rem;
+      background:var(--bg); font-size:.86rem; white-space:nowrap }
+.pn-law_changed { border-color:var(--act); color:var(--act); font-weight:600 }
+.pn-reg { border-color:var(--ok); color:var(--ok); font-weight:600 }
+.pn-gap { border-style:dashed; color:var(--mut) }
+.pa { color:var(--mut); font-size:.78rem; display:inline-flex; align-items:center; gap:.15rem }
+.pa em { font-style:normal }
 dl { display:grid; grid-template-columns:max-content 1fr; gap:.2rem .8rem; margin:.5rem 0 }
 dt { color:var(--mut); white-space:nowrap } dd { margin:0 }
 blockquote { margin:.35rem 0 .35rem .5rem; padding:.4rem .7rem; border-left:2px solid var(--line);
@@ -327,11 +396,12 @@ def to_html(brief: Brief) -> str:
                  f'</h3><dl>')
         P.append(f'<dt>경로</dt><dd>{_e(flow_of(f))} '
                  f'<span class="sub">{_e(FLOW_WHY.get(f.branch, ""))}</span></dd>')
+        P.append(f'<dt>근거 경로</dt><dd>{_path_html(f)}</dd>')
         P.append(f'<dt>상위 규범</dt><dd>{_e(f.law_name)} {_e(f.law_unit)}</dd>')
         P.append(f'<dt>관계</dt><dd>{_e(RELATION_LABEL.get(f.relation_type, f.relation_type))}'
                  f' · 연결 {_e(f.link_method)} · 확신도 {f.confidence:.2f}</dd>')
         P.append(f'<dt>대응 기한</dt><dd><b>{_e(f.due_date or "미정")}</b>'
-                 f' (시행일) · 담당 {_e(dept_of(f.reg_id))}</dd>')
+                 f' (시행일) · 담당 {_e(routing_of(f.reg_id))}</dd>')
         P.append(f'<dt>판정 이유</dt><dd>{_e(f.rationale)}</dd>')
         if len(f.evidence_law) == 2 and not f.evidence_synth:
             P.append(_hq('법령 구 문구', f.evidence_law[:1]))
@@ -413,5 +483,5 @@ if __name__ == '__main__':
             for f in brief.actions:
                 print(f'    → [{flow_of(f)}] {title_of(f)} '
                       f'{VERDICT_LABEL.get(f.verdict, f.verdict)} '
-                      f'(기한 {f.due_date or "미정"}, 담당 {dept_of(f.reg_id)})')
+                      f'(기한 {f.due_date or "미정"}, 담당 {routing_of(f.reg_id)})')
         print(f'\n브리핑 {written}건 → {config.BRIEFINGS}')

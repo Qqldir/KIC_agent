@@ -245,7 +245,11 @@ def affected_kic(conn: sqlite3.Connection, law_id: str, jo: int | None,
                          'method': row['method'], 'via_law': row['law_name'],
                          'via_jo': reached_jo, 'hops': len(route),
                          'path': ' → '.join(f'{h.law_name} 제{h.jo}조({h.via_kind})'
-                                            for h in route)}
+                                            for h in route),
+                         # 그림으로 그리려면 합쳐진 문자열이 아니라 홉 하나하나가 필요하다(#035).
+                         # **마지막 홉이 곧 via 노드다** — KIC가 인용하는 그 조문이다.
+                         'route': [{'law_name': h.law_name, 'jo': h.jo,
+                                    'via_kind': h.via_kind} for h in route]}
     return sorted(best.values(), key=lambda g: (g['hops'], g['reg_id'], g['article_key']))
 
 

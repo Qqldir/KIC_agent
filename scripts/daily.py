@@ -104,7 +104,7 @@ def main(argv: list[str]) -> int:
     for f in b.actions:
         log(f'    → [{brief.flow_of(f)}] {brief.title_of(f)} '
             f'{brief.VERDICT_LABEL.get(f.verdict, f.verdict)} '
-            f'(기한 {f.due_date or "미정"}, 담당 {brief.dept_of(f.reg_id)})')
+            f'(기한 {f.due_date or "미정"}, 담당 {brief.routing_of(f.reg_id)})')
     if b.empty:
         log('  변화 없음 — 브리핑을 만들지 않았다 (조용한 날이 기본값이다)')
     else:
