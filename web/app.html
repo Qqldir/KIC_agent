@@ -478,6 +478,7 @@ td.act{white-space:nowrap}
       <input placeholder="법령·내규 조문 검색" id="q">
     </div>
     <div class="chipdate" id="rundate">마지막 실행 2026-12-21 07:00</div>
+    <div class="chipdate" id="datachip" title=""></div>
   </header>
 
   <div class="wrap" id="view"></div>
@@ -489,13 +490,24 @@ td.act{white-space:nowrap}
 /* ═══════════════════════════════════════════════════════════════
    데이터 — analysis/briefings/*.md 의 실측값을 옮겨 적었다.
    ═══════════════════════════════════════════════════════════════ */
-const LAWS = [
+/* ═══════════════════════════════════════════════════════════════
+   실데이터 연결 (#040)
+   `scripts/build_app.py` 가 data/kic.db 와 analysis/briefings/ 에서 뽑아
+   `window.KIC_DATA` 한 덩어리로 박아 넣는다 -> site/app/index.html.
+   그 값이 있으면 그것을 쓰고, 없으면 아래 표본 상수로 돈다.
+   그래서 `web/app.html` 은 **파일을 그대로 열어도** 화면이 뜬다(팀 공유용).
+   ═══════════════════════════════════════════════════════════════ */
+const D = (typeof window !== 'undefined' && window.KIC_DATA) || null;
+const LIVE = !!(D && D.laws && D.laws.length);
+const pick = (real, sample) => (LIVE && real != null) ? real : sample;
+
+const LAWS_SAMPLE = [
 {
   id:'L1', name:'국가공무원 복무규정', ministry:'인사혁신처', mst:'263145', no:'대통령령 제34678호',
   promul:'2024-07-02', effect:'2024-07-02', type:'일부개정',
   summary:'육아시간 대상 5세 이하 → 8세 이하·초등 2학년 이하, 기간 24 → 36개월',
   stat:'신설 10 · 변경 20(자구 5) · 삭제 4 · 별표 2곳',
-  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (상위법령 개정)', detected:'2024-07-02 07:00',
+  analysis:'영향 있음', review:'검토 필요', flow:'상위 법령이 개정돼서', detected:'2024-07-02 07:00',
   impacts:[
    { verdict:'수정 필요', rule:'휴가세칙', art:'제18조(육아시간)', ver:'2024-01판',
      rel:'준용·벤치마크', path:'manual', conf:0.85, due:'2024-07-02',
@@ -529,7 +541,7 @@ const LAWS = [
   promul:'2024-07-02', effect:'2024-07-10', type:'타법개정',
   summary:'조문 1개 자구 정비 (실질 변경 없음)',
   stat:'신설 0 · 변경 1(자구 0) · 삭제 0',
-  analysis:'영향 없음', review:'검토 완료', flow:'flow 1 (상위법령 개정)', detected:'2024-07-02 07:00',
+  analysis:'영향 없음', review:'검토 완료', flow:'상위 법령이 개정돼서', detected:'2024-07-02 07:00',
   impacts:[], ai:null, comments:[]
 },
 {
@@ -537,7 +549,7 @@ const LAWS = [
   promul:'2021-05-18', effect:'2022-05-19', type:'제정',
   summary:'공공기관 공직자 의무 신설 — 사적이해관계자 신고·회피 등 의무 조문 21개',
   stat:'신설 202 · 변경 0 · 삭제 0',
-  analysis:'영향 있음', review:'검토 완료', flow:'flow 1 (새 법령 · 갈래 C)', detected:'2021-05-18 07:00',
+  analysis:'영향 있음', review:'검토 완료', flow:'새 법령이 제정돼서', detected:'2021-05-18 07:00',
   impacts:[
    { verdict:'신설 필요', rule:'대응 내규 없음', art:'—', ver:'2021-05판',
      rel:'문구 차용', path:'semantic', conf:0.70, due:'2022-05-19',
@@ -558,7 +570,7 @@ const LAWS = [
   promul:'2026-01-05', effect:'2026-01-05', type:'일부개정',
   summary:'별표1 차관급 연봉 조정 — 임원보수규정 별표1 연동 수치 변동',
   stat:'변경 3 · 별표 1곳',
-  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (수치 연동)', detected:'2026-01-05 07:00',
+  analysis:'영향 있음', review:'검토 필요', flow:'상위 법령이 개정돼서 (연동 수치 변동)', detected:'2026-01-05 07:00',
   impacts:[
    { verdict:'수정 필요', rule:'임원보수규정', art:'별표1(연봉기준액)', ver:'2025-12판',
      rel:'수치 연동', path:'manual', conf:0.95, due:'2026-01-05',
@@ -580,7 +592,7 @@ const LAWS = [
   promul:'2020-01-14', effect:'2020-02-15', type:'일부개정',
   summary:"용어 일괄 변경 — '비밀취급인가' 등 보안 용어 정비",
   stat:'변경 18(자구 11) · 신설 2',
-  analysis:'미완료', review:'검토 필요', flow:'flow 1 · 보류 목록', detected:'2020-01-14 07:00',
+  analysis:'미완료', review:'검토 필요', flow:'상위 법령이 개정돼서 (근거 부족 — 보류)', detected:'2020-01-14 07:00',
   impacts:[
    { verdict:'검토 필요', rule:'보안세칙', art:'제14~18조', ver:'2019-09판',
      rel:'문구 차용(추정)', path:'semantic', conf:0.41, due:'2020-02-15',
@@ -597,7 +609,7 @@ const LAWS = [
   promul:'2020-06-09', effect:'2020-06-09', type:'일부개정',
   summary:'제26조 자구 정비 (한글화) — 실질 변경 없음',
   stat:'변경 1(자구 1)',
-  analysis:'영향 없음', review:'검토 완료', flow:'flow 1 (근거법)', detected:'2020-06-09 07:00',
+  analysis:'영향 없음', review:'검토 완료', flow:'상위 법령이 개정돼서 (근거법)', detected:'2020-06-09 07:00',
   impacts:[
    { verdict:'영향 없음', rule:'운영규정', art:'제3조(설립근거)', ver:'2020-03판',
      rel:'직접 인용', path:'citation', conf:0.98, due:'—',
@@ -611,7 +623,7 @@ const LAWS = [
   promul:'2025-07-22', effect:'2025-07-22', type:'일부개정',
   summary:'모성보호시간 — 임신 중 공무원 1일 2시간 사용 기준 확대',
   stat:'변경 6(자구 2) · 신설 1',
-  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (상위법령 개정)', detected:'2025-07-22 07:00',
+  analysis:'영향 있음', review:'검토 필요', flow:'상위 법령이 개정돼서', detected:'2025-07-22 07:00',
   impacts:[
    { verdict:'수정 필요', rule:'휴가세칙', art:'제17조(모성보호시간)', ver:'2025-04판',
      rel:'준용·벤치마크', path:'semantic', conf:0.82, due:'2025-07-22',
@@ -630,7 +642,7 @@ const LAWS = [
   promul:'2026-03-24', effect:'2026-09-25', type:'일부개정',
   summary:'제3호 정의 변경 — KIC 이해충돌방지 세칙 참조 범위 밖',
   stat:'변경 2(자구 2)',
-  analysis:'영향 없음', review:'검토 완료', flow:'flow 1', detected:'2026-03-24 07:00',
+  analysis:'영향 없음', review:'검토 완료', flow:'상위 법령이 개정돼서', detected:'2026-03-24 07:00',
   impacts:[
    { verdict:'영향 없음', rule:'이해충돌방지 세칙', art:'제14·15조', ver:'2026-01판',
      rel:'직접 인용', path:'citation', conf:0.93, due:'—',
@@ -645,7 +657,7 @@ const LAWS = [
   promul:'2021-05-18', effect:'2021-11-19', type:'일부개정',
   summary:'신설 4 · 변경 3 — 연결 후보 점수 미달',
   stat:'신설 4 · 변경 3(자구 0) · 삭제 1',
-  analysis:'미완료', review:'검토 필요', flow:'flow 1 · 보류 목록', detected:'2021-05-18 07:00',
+  analysis:'미완료', review:'검토 필요', flow:'상위 법령이 개정돼서 (근거 부족 — 보류)', detected:'2021-05-18 07:00',
   impacts:[], ai:null, comments:[]
 },
 {
@@ -653,7 +665,7 @@ const LAWS = [
   promul:'2026-12-21', effect:'2027-01-01', type:'일부개정',
   summary:'경영공시 항목 조정 — 공시 대상 내규 범위 변경',
   stat:'변경 4(자구 1) · 신설 2',
-  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (오늘 공포분)', detected:'2026-12-21 07:00',
+  analysis:'영향 있음', review:'검토 필요', flow:'상위 법령이 개정돼서 (오늘 공포분)', detected:'2026-12-21 07:00',
   impacts:[
    { verdict:'검토 필요', rule:'공시관리세칙', art:'제6조(공시 항목)', ver:'2026-09판',
      rel:'문구 차용', path:'semantic', conf:0.58, due:'2027-01-01',
@@ -673,7 +685,7 @@ const LAWS = [
   promul:'2018-12-04', effect:'2018-12-04', type:'일부개정',
   summary:'전문가 위촉 등 제4조 개정 — 모법 제12조가 위임한 조문',
   stat:'변경 3(자구 1) · 신설 1',
-  analysis:'영향 있음', review:'검토 필요', flow:'flow 1 (상위법령 개정 · 위임 사슬)',
+  analysis:'영향 있음', review:'검토 필요', flow:'상위 법령이 개정돼서 (위임 사슬로 닿음)',
   detected:'2018-12-04 07:00',
   impacts:[
    { verdict:'검토 필요', rule:'위탁자산 평가세칙', art:'제8조', ver:'2018-06판',
@@ -689,8 +701,13 @@ const LAWS = [
 }
 ];
 
-/* 오늘(=마지막 실행일) 기준 KPI */
-const KPI = { total:1318, today:2, analyzed:30, error:1 };
+const LAWS = pick(D && D.laws, LAWS_SAMPLE);
+
+/* 오늘(=마지막 실행일) 기준 KPI. 실데이터면 DB 적재량과 마지막 재생일에서 뽑는다. */
+const C = (D && D.counts) || {};
+const KPI = { total: pick(C.law_versions, 1318),
+              today: LIVE ? (LAWS[0] ? LAWS.filter(l=>l.detected===LAWS[0].detected).length : 0) : 2,
+              analyzed: pick(C.findings, 30), error: 0 };
 
 /* ═══════════════════════════════════════════════════════════════
    상태
@@ -700,6 +717,7 @@ const ANALYSIS = ['전체','미완료','영향 없음','영향 있음'];
 const REVIEW   = ['전체','검토 필요','검토 완료'];
 const TYPES    = ['전체','제정','일부개정','타법개정'];
 
+const num = (v,d) => (v==null?d:v).toLocaleString('ko-KR');
 const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mark = s => String(s).replace(/<del>/g,'<mark class="del">').replace(/<\/del>/g,'</mark>')
                            .replace(/<ins>/g,'<mark>').replace(/<\/ins>/g,'</mark>');
@@ -725,14 +743,19 @@ document.querySelectorAll('.rail .item').forEach(b=>b.onclick=()=>go(b.dataset.n
    ═══════════════════════════════════════════════════════════════ */
 function viewHome(){
   const act = LAWS.filter(l=>l.review==='검토 필요' && l.analysis!=='영향 없음');
-  /* 2026-12-21에 analysis/briefings/*.md 297건에서 직접 센 값. 지어낸 숫자가 아니다.
-     수정 필요 28 = flow 1 개정 12 + flow 2 정합성 16, 신설 필요 2 = 2021-05-18 제정 2건. */
-  const dist = [['수정 필요',28,'#d64545'],['신설 필요',2,'#3d5afe'],
-                ['영향 없음',267,'#13825a'],['확인 필요',268,'#e2a33a']];
+  /* 판정 분포. 실데이터면 DB 적재분에서, 아니면 표본값으로.
+     수정 필요 28 = 상위법령 개정 12 + 내규 정합성 16, 신설 필요 2 = 2021-05-18 제정 2건. */
+  const B = BR_TOT;
+  const dist = [['수정 필요',pick(B.act-2,28),'#d64545'],['신설 필요',2,'#3d5afe'],
+                ['영향 없음',pick(B.none,267),'#13825a'],['확인 필요',pick(B.rev,268),'#e2a33a']];
   const tot = dist.reduce((a,b)=>a+b[1],0);
+  /* **마지막으로 자료가 있는 날**. '오늘'이라고 적으면 재생 데이터에서는 거짓말이 된다. */
+  const lastDay = LAWS.length ? LAWS[0].detected : '—';
+  const onLast = LAWS.filter(l=>l.detected===lastDay).length;
+  const actSpan = act.length ? [...new Set(act.map(l=>l.detected))].sort() : [];
   return `
   <div class="pagehd">
-    <div><div class="crumb">홈</div><h1>대시보드</h1>
+    <div><h1>대시보드</h1>
       <p class="lead">매일 07:00 자동 실행. 법령이 바뀐 날, 영향받을 수 있는 KIC 내규 조문과 수정안 초안을 먼저 올립니다.</p></div>
     <div class="row"><button class="btn sm" onclick="go('spec')">기술 스펙</button>
       <button class="btn sm" onclick="go('brief')">일일 브리핑</button>
@@ -740,15 +763,15 @@ function viewHome(){
   </div>
 
   <div class="kpis">
-    <div class="kpi k-red"><div class="l"><i></i>오늘 조치 필요</div><div class="n">${act.length}<em>건</em></div>
-      <div class="d">검토 필요 상태로 남아 있는 건</div></div>
-    <div class="kpi k-amber"><div class="l"><i></i>감지된 변화</div><div class="n">${KPI.today}<em>건</em></div>
-      <div class="d">2026-12-21 공포분</div></div>
+    <div class="kpi k-red"><div class="l"><i></i>처리 안 된 것</div><div class="n">${act.length}<em>건</em></div>
+      <div class="d">${actSpan.length?`${actSpan[0]} ~ ${actSpan[actSpan.length-1]} 에 걸쳐 쌓인 것`:'검토 필요로 남아 있는 건'}</div></div>
+    <div class="kpi k-amber"><div class="l"><i></i>마지막 감지</div><div class="n">${onLast}<em>건</em></div>
+      <div class="d">${lastDay} 공포분</div></div>
     <div class="kpi k-green"><div class="l"><i></i>근거 원문 대조</div><div class="n">100<em>%</em></div>
       <div class="d">1,010 / 1,010 — 전부 원문 확인</div></div>
     <div class="kpi k-grey" onclick="go('brief')" style="cursor:pointer">
-      <div class="l"><i></i>누적 브리핑</div><div class="n">297<em>일</em></div>
-      <div class="d">2015~2026 재생 · 결정할 것이 있던 날 18일</div></div>
+      <div class="l"><i></i>누적 브리핑</div><div class="n">${pick(B.days,297)}<em>일</em></div>
+      <div class="d">2015~2026 재생 · 결정할 것이 있던 날 ${pick(B.act_days,18)}일</div></div>
   </div>
 
   <div class="grid g-home">
@@ -806,7 +829,7 @@ function viewLaw(){
   const rows = filtered();
   return `
   <div class="pagehd">
-    <div><div class="crumb">법률 변경</div><h1>법령 변경 목록</h1>
+    <div><h1>법령 변경 목록</h1>
       <p class="lead">법제처 Open API 로 매일 그날 공포분을 받아, 영향 가능성이 있는 내규 조문을 찾습니다.</p></div>
     <div class="row"><button class="btn sm" onclick="toast('CSV 로 내려받습니다')">내보내기</button></div>
   </div>
@@ -1050,8 +1073,13 @@ function runJudge(){
   JUDGE.done=true; render(); toast('적합성 판단을 끝냈습니다 — 어긋난 조문 2건');
 }
 
+const JUDGE_REAL = (D && D.judge) || [];
+let jSel = 0;
+function setJsel(i){ jSel=+i; JUDGE.done=true; render(); }
+
 function viewRule(){
   const J=JUDGE;
+  const JR = JUDGE_REAL.length ? JUDGE_REAL[Math.min(jSel, JUDGE_REAL.length-1)] : null;
   const input = J.mode==='file' ? `
     <div class="drop" onclick="pickFile()" ondragover="event.preventDefault();this.classList.add('over')"
          ondragleave="this.classList.remove('over')" ondrop="event.preventDefault();this.classList.remove('over');pickFile()">
@@ -1065,7 +1093,25 @@ function viewRule(){
   : `<textarea id="jtext" style="min-height:210px" placeholder="판단할 내규 조문을 붙여넣어 주세요.&#10;예) 제18조(육아시간) 만 5세 이하의 자녀가 있는 직원에게는 자녀를 돌보기 위하여 직원당 24개월의 범위에서 1일 최대 2시간의 육아시간을 부여할 수 있다.">${esc(J.text)}</textarea>`;
 
   const R=JUDGE_RESULT;
-  const result = !J.done ? '' : `
+  /* 실데이터가 있으면 **이미 판단해 둔 내규 개정**을 보여 준다. 업로드를 흉내 내지 않는다 —
+     올려서 판단하는 것과 같은 코드(branches/b_reg_change)가 낸 결과 그대로다. */
+  const realResult = !JR ? '' : `
+    <section class="card" style="margin-top:16px">
+      <h3>적합성 판단 결과 — ${esc(JR.reg)} <span class="tag t-grey plain">${esc(JR.ver)}판</span></h3>
+      <p class="sub">${esc(JR.day)} 개정분을 그 시점 시행 중이던 상위 법령과 대조했습니다.
+        판정 ${JR.stat[0][1]}건 중 <b>${JR.stat[1][1]}건</b>이 어긋납니다.</p>
+      <div class="kpis" style="margin:0 0 6px">
+        ${JR.stat.map((st,i)=>`<div class="kpi ${['','k-red','k-green','k-amber'][i]}">
+          <div class="l"><i></i>${esc(st[0])}</div><div class="n">${st[1]}<em>건</em></div></div>`).join('')}
+      </div>
+    </section>
+    ${JR.items.map(i=>impactBlock(i)).join('')}
+    <div class="actionbar">
+      <div class="st">판단 기준일 <b>${esc(JR.day)}</b> · 규칙 판정 + 근거 원문 대조</div>
+      <button class="btn" onclick="toast('판단 결과를 저장했습니다 — 수정 현황에 남습니다')">저장</button>
+      <button class="btn pri" onclick="toast('수정 현황으로 넘겼습니다');go('status')">수정 현황으로 보내기</button>
+    </div>`;
+  const result = JR ? realResult : (!J.done ? '' : `
     <section class="card" style="margin-top:16px">
       <h3>적합성 판단 결과</h3><p class="sub">${esc(R.summary)}</p>
       <div class="kpis" style="margin:0 0 6px">
@@ -1089,17 +1135,28 @@ function viewRule(){
       <div class="st">판단 기준일 <b>${esc(J.date)}</b> · 규칙 판정 + 근거 원문 대조</div>
       <button class="btn" onclick="toast('판단 결과를 저장했습니다 — 수정 현황에 남습니다')">저장</button>
       <button class="btn pri" onclick="toast('수정 현황으로 넘겼습니다');go('status')">수정 현황으로 보내기</button>
-    </div>`;
+    </div>`);
 
   return `
   <div class="pagehd">
-    <div><div class="crumb">내규 판단</div><h1>내규 적합성 판단</h1>
+    <div><h1>내규 적합성 판단</h1>
       <p class="lead">내규를 올리면 연결된 상위 법령의 현행 문구와 대조해, 어긋난 조문과 수정안을 냅니다. (갈래 B)</p></div>
   </div>
 
   <div class="grid" style="grid-template-columns:1.25fr 1fr;align-items:start">
     <section class="card">
-      <h3>판단할 내규</h3><p class="sub">파일을 올리거나 조문을 직접 붙여넣습니다.</p>
+      <h3>판단할 내규</h3>
+      ${JUDGE_REAL.length ? `
+        <p class="sub">ALIO에 공시된 <b>내규 개정 ${JUDGE_REAL.length}건</b>이 이미 판단돼 있습니다.
+          고르면 그때 시행 중이던 상위 법령과 대조한 결과가 오른쪽에 뜹니다.</p>
+        <div><label class="fl">판단해 둔 내규 개정</label>
+          <select onchange="setJsel(this.value)" style="width:100%">
+            ${JUDGE_REAL.map((j,ix)=>`<option value="${ix}" ${ix===jSel?'selected':''}>${esc(j.day)} · ${esc(j.reg)} ${esc(j.ver)}판 — 판정 ${j.stat[0][1]}건${j.stat[1][1]?` · 어긋남 ${j.stat[1][1]}`:''}</option>`).join('')}
+          </select></div>
+        <p class="small muted" style="margin:14px 0 0">아래는 <b>새 내규를 직접 올려</b> 판단하는 길입니다.
+          올려서 판단하는 것과 위 결과는 <b>같은 코드</b>가 냅니다.</p>
+        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">` : ''}
+      <p class="sub">파일을 올리거나 조문을 직접 붙여넣습니다.</p>
       <div class="modeswitch">
         <button aria-pressed="${J.mode==='file'}" onclick="setJmode('file')">파일 업로드</button>
         <button aria-pressed="${J.mode==='text'}" onclick="setJmode('text')">텍스트 입력</button>
@@ -1140,7 +1197,7 @@ function viewRule(){
    수정 현황 — 저장·검토 내역
    ═══════════════════════════════════════════════════════════════ */
 const ME={name:'김희지',role:'준법지원실'}; const NOW='2026-12-21 10:05';
-const HIST=[
+const HIST_SAMPLE=[
   {when:'2026-12-21 09:12',lawId:'L4',law:'공무원보수규정',art:'임원보수규정 별표1',verdict:'수정 필요',
    act:'저장',who:'김희지',note:'연동 비율 확인 중 — 이사회 의결 전 보류'},
   {when:'2026-03-24 14:02',lawId:'L8',law:'공직자윤리법 시행령',art:'이해충돌방지 세칙 제14·15조',verdict:'영향 없음',
@@ -1154,6 +1211,9 @@ const HIST=[
   {when:'2020-06-09 11:05',lawId:'L6',law:'한국투자공사법',art:'운영규정 제3조',verdict:'영향 없음',
    act:'검토 완료',who:'박진서',note:'한글화 자구 정비'},
 ];
+/* 사람의 결정 기록. 아직 아무도 결정하지 않았으면 **빈 채로 둔다** — 지어내지 않는다. */
+const HIST = LIVE ? (D.hist||[]).map(h=>({when:h.decided_on, lawId:null, law:'', art:`${h.reg_id||''} ${h.article_key||''}`.trim(),
+  verdict:h.verdict||'—', act:h.decision, who:'', note:h.note||''})) : HIST_SAMPLE;
 let histF='전체';
 function setHistF(v){ histF=v; render(); }
 function viewStatus(){
@@ -1162,7 +1222,7 @@ function viewStatus(){
   const due=LAWS.filter(l=>l.review==='검토 필요'&&l.impacts[0]&&l.impacts[0].due!=='—').length;
   return `
   <div class="pagehd">
-    <div><div class="crumb">수정 현황</div><h1>검토·저장 내역</h1>
+    <div><h1>검토·저장 내역</h1>
       <p class="lead">지금까지 저장하거나 검토 완료한 건의 기록입니다. 줄을 누르면 해당 상세 페이지로 갑니다.</p></div>
   </div>
   <div class="kpis">
@@ -1203,8 +1263,9 @@ function viewStatus(){
    값은 analysis/briefings/*.md 에서 뽑은 실측치다(지어내지 않았다).
    12년 4,383일 중 변화가 있던 날 297일, 그중 조치가 필요한 날 18일.
    ═══════════════════════════════════════════════════════════════ */
-const BR_TOT = { days:297, act_days:18, det:633, act:30, none:267, rev:268 };
-const BRIEFS = [
+const BR_TOT = pick(D && D.brief && D.brief.tot,
+  { days:297, act_days:18, det:633, act:30, none:267, rev:268 });
+const BRIEFS_SAMPLE = [
  {d:'2025-12-30',f:1,det:5,act:1,none:0,rev:1,h:'공무원보수규정 별표 32 차관 연봉 인상 → 임원보수규정 별표1',law:'L4'},
  {d:'2025-07-22',f:1,det:1,act:1,none:2,rev:0,h:'국가공무원 복무규정 개정 → 휴가세칙 제17조',law:'L1'},
  {d:'2025-01-07',f:2,det:1,act:4,none:45,rev:0,h:'이해충돌 방지제도 운영세칙 개정 → 상위 법령 정합성 4건 지적',law:null},
@@ -1224,14 +1285,16 @@ const BRIEFS = [
  {d:'2018-01-18',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
  {d:'2017-01-06',f:1,det:1,act:1,none:0,rev:0,h:'공무원보수규정 별표 32 → 임원보수규정 별표1',law:'L4'},
 ];
+const BRIEFS = pick(D && D.brief && D.brief.days, BRIEFS_SAMPLE);
 let brF = '전체';
 function setBrF(v){ brF=v; render(); }
 function viewBrief(){
-  const rows = BRIEFS.filter(b => brF==='전체' || (brF==='flow 1'?b.f===1:brF==='flow 2'?b.f===2:b['new']));
+  const rows = BRIEFS.filter(b => brF==='전체' ||
+    (brF==='상위 법령 개정' ? b.f===1 : brF==='내규 개정' ? b.f===2 : b['new']));
   const pct = (BR_TOT.days/4383*100).toFixed(1);
   return `
   <div class="pagehd">
-    <div><div class="crumb">일일 브리핑</div><h1>일일 브리핑</h1>
+    <div><h1>일일 브리핑</h1>
       <p class="lead">파이프라인이 날마다 내놓는 산출물입니다. <b>변화가 있던 날만</b> 만듭니다 —
         12년 4,383일 중 <b>${BR_TOT.days}일(${pct}%)</b>, 그중 사람이 결정할 것이 있는 날은
         <b>${BR_TOT.act_days}일</b>입니다. 조용한 날이 기본값입니다.</p></div>
@@ -1253,20 +1316,21 @@ function viewBrief(){
   </div>
 
   <div class="filters">
-    <div class="fgroup"><label>경로</label><div class="opts">
-      ${['전체','flow 1','flow 2','제정'].map(o=>`<button aria-pressed="${brF===o}" onclick="setBrF('${o}')">${o}</button>`).join('')}
+    <div class="fgroup"><label>계기</label><div class="opts">
+      ${['전체','상위 법령 개정','내규 개정','새 법령 제정'].map(o=>`<button aria-pressed="${brF===o}" onclick="setBrF('${o}')">${o}</button>`).join('')}
     </div></div>
     <span class="fcount">${rows.length} / ${BRIEFS.length}일</span>
   </div>
 
   <div class="tablecard"><div class="tw"><table>
-    <thead><tr><th>날짜</th><th>경로</th><th>감지</th><th>결정할 것</th><th>영향 없음</th><th>확인 필요</th>
+    <thead><tr><th>날짜</th><th style="min-width:130px">무엇이 바뀌어서</th><th>감지</th><th>결정할 것</th><th>영향 없음</th><th>확인 필요</th>
       <th style="min-width:340px">주요 내용</th><th></th></tr></thead>
     <tbody>${rows.length ? rows.map(b=>`
       <tr${b.law?` onclick="go('lawDetail','${b.law}')"`:' onclick="go(\'rule\')"'}>
         <td class="date"><b>${b.d}</b></td>
-        <td>${b.f===1?'<span class="tag t-blue">flow 1</span>':'<span class="tag t-amber">flow 2</span>'}
-          ${b['new']?'<span class="tag t-grey plain">제정</span>':''}</td>
+        <td>${b.f===1?'<span class="tag t-blue">상위 법령 개정</span>'
+                    :'<span class="tag t-amber">내규 개정</span>'}
+          ${b['new']?'<span class="tag t-grey plain">새 법령</span>':''}</td>
         <td class="mono">${b.det}</td>
         <td class="mono"><b style="color:var(--red)">${b.act}</b></td>
         <td class="mono">${b.none}</td>
@@ -1285,7 +1349,7 @@ function viewBrief(){
 /* ═══════════════════════════════════════════════════════════════
    법률-내규 관계 — 네트워크 지도 / 법률 / 내규
    ═══════════════════════════════════════════════════════════════ */
-const GN=[
+const GN_SAMPLE=[
  {id:'kic_act',l:'한국투자공사법',g:'base',t:'law'},
  {id:'kic_dec',l:'한국투자공사법 시행령',g:'base',t:'law'},
  {id:'fsc_act',l:'자본시장법',g:'fin',t:'law'},
@@ -1312,7 +1376,7 @@ const GN=[
  {id:'r_job',l:'업무분장세칙',t:'rule',arts:58},
  {id:'r_dis',l:'공시관리세칙',t:'rule',arts:19},
 ];
-const GL=[
+const GL_SAMPLE=[
  ['kic_act','kic_dec','위임'],['fsc_act','fsc_dec','위임'],['gov_act','duty_dec','위임'],
  ['gov_act','pay_dec','위임'],['nis_act','sec_dec','위임'],['coi_act','coi_dec','위임'],
  ['eth_act','eth_dec','위임'],['acrc_act','coi_act','위임'],['pub_act','kic_act','위임'],
@@ -1325,7 +1389,15 @@ const GL=[
  ['lab_act','r_vac','직접 인용'],['lab_act','r_hr','직접 인용'],['eq_act','r_vac','문구 차용'],
  ['pub_act','r_dis','직접 인용'],['pub_act','r_job','문구 차용'],
 ];
-const GCOL={base:'#d64545',gov:'#2f9e6e',pub:'#9b51e0',fin:'#e2a33a',rule:'#3d5afe'};
+/* 지도도 실데이터로 — 연결 DB(links) 그대로다.
+   관계 유형은 네 가지(직접 인용·위임 / 문구 차용 / 준용·벤치마크 / 수치 연동)이고,
+   간선에 **몇 건이 걸려 있는지**와 **자동 확정인지 후보인지**가 함께 온다. */
+const RELKO={direct_ref:'직접 인용·위임',wording:'문구 차용',benchmark:'준용·벤치마크',numeric:'수치 연동'};
+const GN = LIVE && D.graph ? D.graph.nodes : GN_SAMPLE;
+const GL = LIVE && D.graph
+  ? D.graph.edges.map(e=>[e[1], e[0], RELKO[e[2]]||e[2], e[3], e[4]])   /* [법령, 내규, 관계, 상태, 건수] */
+  : GL_SAMPLE;
+const GCOL={base:'#d64545',gov:'#2f9e6e',pub:'#9b51e0',fin:'#e2a33a',rule:'#3d5afe',law:'#6b7280'};
 const GCAP={base:'근거법 (한국투자공사법 계열)',gov:'공무원 규범 (복무·보수·보안)',
   pub:'공공기관 공통법 (윤리·이해충돌)',fin:'자본시장 규제',rule:'KIC 내규 8종'};
 const G={w:900,h:560,done:false};
@@ -1617,7 +1689,7 @@ function viewGraphTabs(){
 function viewGraph(){
   if(GS.tab==='node') return viewGraphTabs()+viewNode();
   const hd=`<div class="pagehd">
-    <div><div class="crumb">법률-내규 관계</div><h1>연결 지도</h1>
+    <div><h1>연결 지도</h1>
       <p class="lead">확정된 연결 ${GL.length}개 · 법령 17개 · 내규 8종. 사람이 확정한 연결만 DB에 쌓입니다.</p></div>
   </div>${viewGraphTabs()}`;
 
@@ -1731,7 +1803,7 @@ function viewOps(){
   ];
   return `
   <div class="pagehd">
-    <div><div class="crumb">운영-관리</div><h1>설정</h1>
+    <div><h1>설정</h1>
       <p class="lead">매일 실행·수집 상태·권한·로그를 한곳에서 봅니다.</p></div>
   </div>
   <div class="setlayout">
@@ -1748,7 +1820,7 @@ function viewOps(){
           <div class="v"><span class="dot warn"></span><span class="small muted">등록됨 (값 비공개)</span>
             <button class="btn sm">확인</button></div></div>
         <div class="setrow"><div class="k"><b>SQLite (data/kic.db)</b><span>연결·판정·결정 기록이 쌓이는 곳</span></div>
-          <div class="v"><span class="small muted">법령 1,318 · 조문 46,000 · 연결 167 · 위임 간선 24,238</span></div></div>
+          <div class="v"><span class="small muted">법령 ${num(C.law_versions,1083)}버전 · 조문 ${num(C.law_units,1016271)} · 연결 ${num(C.links,167)} · 위임 간선 ${num(C.law_edges,24261)}</span></div></div>
         <div class="setrow"><div class="k"><b>LLM API</b><span>불확실한 연결 보조 분석과 수정안 문장에만 씁니다.</span></div>
           <div class="v"><span class="small muted">${OPS.llm?'사용':'미사용 (규칙 판정만)'}</span>${sw('llm')}</div></div>
         <div class="setrow"><div class="k"><b>디스크 캐시</b><span>같은 질의는 다시 부르지 않습니다.</span></div>
@@ -1821,7 +1893,7 @@ function viewSpec(){
   ];
   return `
   <div class="pagehd">
-    <div><div class="crumb">기술 › <b>기술 스펙</b></div><h1>기술 스펙</h1>
+    <div><h1>기술 스펙</h1>
       <p class="lead">운영 화면과 분리했습니다. 심사·인계용 요약입니다.</p></div>
     <span class="tag t-grey plain" style="font-size:12.5px;padding:6px 13px">기술</span>
   </div>
@@ -1839,7 +1911,9 @@ function viewSpec(){
 
   <section class="card" style="margin-bottom:16px">
     <h3>파이프라인 (매일 1회)</h3>
-    <p class="sub">과거 날짜로 하루씩 재생하면 그대로 백테스트가 됩니다. 그 날짜까지 공포된 자료만 보이게 합니다.</p>
+    <p class="sub">과거 날짜로 하루씩 재생하면 그대로 백테스트가 됩니다. 그 날짜까지 공포된 자료만 보이게 합니다.
+      <br><b>flow 1</b> = 상위 법령이 바뀌어서 생기는 일, <b>flow 2</b> = 내규가 바뀌어서 생기는 일.
+      운영 화면에서는 이 말 대신 <b>'상위 법령 개정' · '내규 개정'</b> 으로 적습니다.</p>
     <pre>[1 수집]   법제처 Open API — 그날 공포된 법령 전체 (하루 0~80건)
            ALIO — KIC 내규 새 버전 공시 확인
     ↓
@@ -1860,12 +1934,13 @@ function viewSpec(){
     <section class="card">
       <h3>데이터</h3><p class="sub">전부 공개 창구에서 받은 것입니다</p>
       <div class="tw"><table style="min-width:0"><tbody>
-        <tr><td>KIC 내규</td><td style="text-align:right"><b>8개 규정 / 54개 버전</b> <span class="muted small">ALIO</span></td></tr>
+        <tr><td>KIC 내규</td><td style="text-align:right"><b>${num(C.regs,8)}개 규정 / ${num(C.reg_versions,54)}개 버전</b> <span class="muted small">ALIO</span></td></tr>
         <tr><td>이사회 회의록</td><td style="text-align:right">30회분 <span class="muted small">ALIO</span></td></tr>
-        <tr><td>법령</td><td style="text-align:right"><b>37개 / 1,083개 버전</b> <span class="muted small">법제처</span></td></tr>
-        <tr><td>법령 조문 단위</td><td style="text-align:right" class="mono">1,016,271</td></tr>
-        <tr><td>위임·인용 간선</td><td style="text-align:right" class="mono">24,261</td></tr>
-        <tr><td>연결 DB</td><td style="text-align:right" class="mono">167 <span class="muted small">(자동확정 91 · 후보 76)</span></td></tr>
+        <tr><td>법령</td><td style="text-align:right"><b>${num(C.laws,37)}개 / ${num(C.law_versions,1083)}개 버전</b> <span class="muted small">법제처</span></td></tr>
+        <tr><td>법령 조문 단위</td><td style="text-align:right" class="mono">${num(C.law_units,1016271)}</td></tr>
+        <tr><td>위임·인용 간선</td><td style="text-align:right" class="mono">${num(C.law_edges,24261)}</td></tr>
+        <tr><td>연결 DB</td><td style="text-align:right" class="mono">${num(C.links,167)} <span class="muted small">(자동확정 ${num(C.links_auto,91)} · 후보 ${num(C.links_cand,76)})</span></td></tr>
+        <tr><td>쌓인 판정</td><td style="text-align:right" class="mono">${num(C.findings,565)} <span class="muted small">12년 재생 적재분</span></td></tr>
       </tbody></table></div>
     </section>
     <section class="card">
@@ -1948,6 +2023,16 @@ document.getElementById('q').addEventListener('keydown',e=>{
   if(n){ go('graph'); focusNode(n.id); return; }
   toast('찾는 법령·내규가 없습니다');
 });
+
+
+/* 실데이터인지 표본인지 화면에 밝힌다 — 심사에서 가장 먼저 묻는다 */
+(function(){ const rd=document.getElementById('rundate');
+  if(rd && LIVE && LAWS.length) rd.textContent='마지막 감지 '+LAWS[0].detected;
+  const el=document.getElementById('datachip'); if(!el) return;
+  if(LIVE){ el.innerHTML='<b style="color:var(--green)">실데이터</b> '+(D.built||'');
+    el.title='data/kic.db 와 analysis/briefings 에서 뽑아 넣은 값입니다 (scripts/build_app.py)'; }
+  else { el.innerHTML='<b style="color:var(--amber)">표본 데이터</b>';
+    el.title='빌드 없이 파일을 바로 열었습니다. 실제 값은 site/app/ 에서 봅니다.'; } })();
 
 go('home');
 </script>

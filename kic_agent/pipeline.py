@@ -74,6 +74,9 @@ def run_day(day: str, conn: sqlite3.Connection | None = None, replay: bool = Tru
     conn = conn or db.connect()
     try:
         findings: list[Finding] = []
+        # 재실행이 쌓이지 않게 그날 저장분을 먼저 지운다 (#040).
+        if save:
+            _clear_day(conn, day)
 
         # ── flow 1a: 이미 연결된 법령이 개정됐다 ──
         if flow1:
@@ -149,6 +152,23 @@ def run_range(start: str, end: str, conn: sqlite3.Connection | None = None,
             conn.close()
 
 
+def _clear_day(conn, day: str) -> None:
+    """그날 저장분을 지운다 — **같은 날을 두 번 돌려도 쌓이지 않게** (#040).
+
+    '매일 1회'가 전제인 시스템에서 재실행은 흔하다(수집 실패 보충, 로직 수정 후 재판정).
+    그런데 저장이 단순 INSERT 라서 2021-05-18 을 세 번 돌렸더니 이벤트가 **3벌** 쌓였다.
+    그 상태로 화면을 붙이면 건수가 그대로 부풀려진다.
+
+    '그날의 판정은 이것이다'가 맞는 뜻이므로, 넣기 전에 그날 것을 지운다.
+    사람이 내린 결정(`decisions`)은 건드리지 않는다 — 지워진 판정에 딸린 것만 함께 사라진다.
+    """
+    conn.execute('DELETE FROM decisions WHERE finding_id IN '
+                 '(SELECT finding_id FROM findings WHERE detected_on = ?)', (day,))
+    conn.execute('DELETE FROM findings WHERE detected_on = ?', (day,))
+    conn.execute('DELETE FROM change_events WHERE detected_on = ?', (day,))
+    conn.commit()
+
+
 def _save_event(conn, day: str, change, source: str) -> int:
     cur = conn.execute(
         'INSERT INTO change_events (detected_on, source, object_id, version_key, promulgated, '
@@ -187,12 +207,16 @@ def _save_findings(conn, day: str, findings: list[Finding], change=None) -> None
             (day, change.law_id, change.new.mst)).fetchone()
         event_id = event['event_id'] if event else None
     conn.executemany(
-        'INSERT INTO findings (event_id, reg_id, article_key, hang, verdict, relation_type, '
-        'rationale, evidence_json, draft_text, due_date, confidence, branch) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [(event_id, f.reg_id, f.article_key, f.hang, f.verdict, f.relation_type, f.rationale,
+        'INSERT INTO findings (event_id, detected_on, reg_id, article_key, hang, verdict, '
+        'relation_type, rationale, evidence_json, draft_text, due_date, confidence, branch) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [(event_id, day, f.reg_id, f.article_key, f.hang, f.verdict, f.relation_type, f.rationale,
           json.dumps({'law': f.evidence_law, 'reg': f.evidence_reg, 'law_unit': f.law_unit,
-                      'law_name': f.law_name, 'link_method': f.link_method},
+                      'law_name': f.law_name, 'link_method': f.link_method,
+                      'synth': f.evidence_synth,
+                      # 근거 경로를 **저장해 둔다** (#040). 위임 사슬의 중간 마디는 판정할
+                      # 때만 알 수 있어서, 저장하지 않으면 화면에서 다시 만들 수 없다.
+                      'path': [[n.label, n.kind, n.via] for n in f.path]},
                      ensure_ascii=False),
           f.draft_text, f.due_date, f.confidence, f.branch) for f in findings])
     conn.commit()

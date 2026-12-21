@@ -185,6 +185,10 @@ CREATE TABLE IF NOT EXISTS change_events (
 CREATE TABLE IF NOT EXISTS findings (
     finding_id    INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id      INTEGER REFERENCES change_events(event_id),
+    -- **그 판정을 어느 날 내렸나.** event_id 로는 알 수 없다 — flow 2(내규 변경)와 갈래 C
+    -- (새 법령)는 LawChange 가 없어 event_id 가 NULL 이기 때문이다(#040).
+    -- 이 열이 없으면 '그날 것만 지우고 다시 넣기'가 안 되어, 같은 날을 두 번 돌리면 쌓인다.
+    detected_on   TEXT,
     reg_id        TEXT,
     article_key   TEXT,
     hang          INTEGER DEFAULT 0,

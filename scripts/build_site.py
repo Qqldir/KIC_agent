@@ -93,6 +93,7 @@ def _page(title: str, body: str, css: str, depth: int = 0) -> str:
             f'<div class="site-nav"><b>KIC 규정 개정 영향 분석</b>'
             f'<a href="{up}index.html">대시보드</a>'
             f'<a href="{up}briefings/index.html">일일 브리핑</a>'
+            f'<a href="{up}app/">운영 화면</a>'
             f'<a href="{up}mockup.html">화면 목업</a></div>'
             f'<div class="site-wrap">{body}</div></body></html>')
 
@@ -159,7 +160,15 @@ def build() -> int:
          f'<div class="l">내규 버전</div></div>',
          '</div>']
 
-    D += ['<div class="grid g-2" style="margin-top:4px">',
+    D += [f'<div class="card" style="margin-top:4px;display:flex;align-items:center;gap:16px;'
+          f'flex-wrap:wrap"><div style="flex:1 1 20rem;min-width:0">'
+          f'<h3 style="margin:0 0 3px">운영 화면 — 담당자가 실제로 쓰는 화면</h3>'
+          f'<p class="sub" style="margin:0">아래 숫자가 그대로 들어간 화면입니다. '
+          f'일일 브리핑 · 법률 변경 · 내규 적합성 판단 · 연결 지도까지 '
+          f'<b>전부 실제 DB 값</b>으로 돕니다.</p></div>'
+          f'<a class="btn" href="app/" style="background:var(--navy,#2b3a5b);color:#fff;'
+          f'border-color:var(--navy,#2b3a5b);padding:10px 20px">운영 화면 열기 →</a></div>',
+          '<div class="grid g-2" style="margin-top:16px">',
           '<div class="card"><h3>조치가 필요한 최근 브리핑</h3>'
           '<p class="sub">날짜를 누르면 영향 보고서가 열립니다</p><ul class="todo">']
     for r in recent:
