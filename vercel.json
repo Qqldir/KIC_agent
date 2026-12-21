@@ -1,7 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": null,
-  "outputDirectory": "site",
   "framework": null,
-  "rewrites": [{ "source": "/app", "destination": "/app/index.html" }]
+  "outputDirectory": "site/app",
+  "rewrites": [
+    { "source": "/app", "destination": "/index.html" },
+    { "source": "/app/", "destination": "/index.html" }
+  ]
 }

@@ -36,17 +36,17 @@
 
 ### ~~T3. 데모 URL 발급~~ ✅ **완료 — URL 둘 다 살아 있다**
 
-# https://kic-regwatch.vercel.app/app/  ← 제출용(서버판)
+# https://kic-regwatch.vercel.app  ← 제출용(서버판)
 # https://qqldir.github.io/KIC_agent/   ← 안전망(정적·읽기 전용)
 
 - [x] GitHub Pages 정적 사이트 300쪽 (#038)
 - [x] 운영 화면을 **실제 DB에 연결** — 수치 28개 DB 대조 0 어긋남 (#040)
 - [x] 화면 문구를 실무자 말로 — 28곳 (#041)
 - [x] **Vercel 서버 배포** + 결정 저장 API (#042)
-- [ ] ⚠️ **결정 저장 켜기 — 팀원 2분** (`web/DEPLOY_SERVER.md` §2)
-      Vercel 프로젝트 → Storage → Neon(Postgres) 생성 → Connect → Redeploy.
-      지금은 상단 칩이 `읽기 전용`이고, 켜지면 `결정 저장 켜짐`으로 바뀐다.
-      **안 해도 화면은 정상이다** — 저장만 이 브라우저에 머문다.
+- [x] **결정 저장 켜짐** — Neon(Postgres) 연결 완료. `/api/decisions` 가 `storage:true`
+- [x] **서버에는 운영 화면만** 올린다 (#043) — 루트가 곧 서비스. 예전 `/app` 링크도 열린다
+- [ ] 담당자 눈으로 **한 번만 확인**: 코멘트 적고 `검토 완료` → 새로고침 → `수정 현황` 에 남나
+      (제가 직접 시험 기록을 남기면 제출 화면에 쓰레기가 되어 안 했습니다)
 
 ### T4. 발표 PDF
 
@@ -130,6 +130,6 @@
 | 근거 | 원문 대조 **1,010/1,010 (100%)** |
 | 테스트 | **164 passed** |
 | 브리핑 | 12년 **297건**, 조치 필요 18일 / 30건 |
-| 화면 | **서버판** https://kic-regwatch.vercel.app/app/ (실DB) + 정적판 300쪽(안전망) |
+| 화면 | **서버판** https://kic-regwatch.vercel.app (실DB) + 정적판 300쪽(안전망) |
 | 비용 | API **0원** (LLM 미사용) |
 | 저장소 | ✅ **PUBLIC · origin/main 동기화** (2026-12-21). 히스토리 27커밋 비밀 점검 0건 |

@@ -29,13 +29,14 @@
 
 ## 1. 배포 — **완료** (2026-12-21)
 
-# https://kic-regwatch.vercel.app/app/
+# https://kic-regwatch.vercel.app
 
 | | |
 | --- | --- |
 | 계정 | `qqldir` |
 | 프로젝트 | `kic-regwatch` |
-| 화면 | `/` 대시보드 · `/app/` 운영 화면 (실데이터) · `/briefings/` |
+| 화면 | `/` **운영 화면 하나** (실데이터). 예전 `/app` 링크도 그대로 열린다 |
+| 안 올린 것 | 대시보드·브리핑 297쪽·목업 — GitHub Pages 쪽(정적 안전망)에 남는다 |
 | API | `/api/decisions` — **함수가 실제로 돈다** |
 | 확인 | 배포본이 로컬 `site/` 와 **바이트 단위로 동일**, 외부 요청 0건 |
 
@@ -47,9 +48,20 @@ npx vercel deploy --prod --yes
 
 푸시로 자동 배포하려면 `npx vercel git connect` 를 한 번 해 둔다.
 
-> 지금은 아직 **읽기 전용**이다(상단에 `읽기 전용` 칩). 아래 2번을 해야 결정이 저장된다.
+**서버에는 운영 화면만 올린다**(#043). `site/app/index.html` 은 자체 완결이라 다른 파일을
+하나도 참조하지 않는다 — 그래서 이것 하나만 올려도 온전히 돈다. 대시보드·브리핑·목업은
+GitHub Pages 쪽에 남겨 **안전망**으로 쓴다.
 
-## 2. 결정 저장 켜기 (약 5분)
+## 2. 결정 저장 — **켜짐** (2026-12-21)
+
+Neon(Postgres)이 연결돼 `/api/decisions` 가 `{"storage":true}` 를 돌려준다.
+표는 첫 호출 때 자동으로 만들어졌다(`ensure()` 의 `CREATE TABLE IF NOT EXISTS`).
+
+> **확인하는 법** — 아무 건이나 열고 코멘트를 적은 뒤 **검토 완료** → **새로고침** →
+> `수정 현황` 에 남아 있으면 된다. 상단 칩이 `결정 저장 켜짐` 이면 서버 저장이 살아 있다.
+
+<details><summary>처음 켤 때 했던 것</summary>
+
 
 1. 배포된 프로젝트 → **Storage → Create Database → Neon (Postgres)** (무료 플랜)
 2. 만들고 **Connect to Project** 로 이 프로젝트에 연결
@@ -60,6 +72,7 @@ npx vercel deploy --prod --yes
 따로 SQL을 돌릴 필요가 없다.
 
 성공하면 상단 칩이 **`결정 저장 켜짐`** 으로 바뀐다.
+</details>
 
 ## 3. 확인
 

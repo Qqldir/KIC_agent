@@ -3,7 +3,7 @@
 본선 제출물인 **데모 URL**과 **매일 자동 실행**. DEVLOG #034·#038.
 
 > **데모 URL 둘 — 둘 다 살아 있다**
-> · **서버판(권장): https://kic-regwatch.vercel.app/app/** — 결정 저장까지 (`web/DEPLOY_SERVER.md`)
+> · **서버판(권장): https://kic-regwatch.vercel.app** — 결정 저장까지 (`web/DEPLOY_SERVER.md`)
 > · 정적판(안전망): https://qqldir.github.io/KIC_agent/ — 읽기 전용, 서버가 죽어도 열린다
 
 ## 0. 핵심 제약 한 줄

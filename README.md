@@ -3,7 +3,7 @@
 상위 법령이 바뀌면 **어느 KIC 내규 조문이 영향을 받는지**를 매일 자동으로 찾아내고, 수정안 초안과
 **근거 원문**까지 붙여 담당자에게 넘기는 에이전트.
 
-> ### 데모 👉 **https://kic-regwatch.vercel.app/app/**
+> ### 데모 👉 **https://kic-regwatch.vercel.app**
 > 담당자가 실제로 쓰는 운영 화면입니다. 2015~2026년 12년치를 과거 날짜로 재생한 **실제 DB 값**으로 돕니다.
 >
 > 읽기 전용 정적판(안전망): <https://qqldir.github.io/KIC_agent/>

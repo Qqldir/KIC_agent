@@ -13,3 +13,10 @@ docs/
 
 # Vercel 이 Python 프로젝트로 오인하지 않게 (API 는 Node 다)
 requirements.txt
+
+# 서버에 올리는 것은 **운영 화면 하나뿐이다** (#043).
+# 대시보드·브리핑 297쪽·목업은 GitHub Pages 쪽(정적 안전망)에 남는다.
+# site/app/index.html 은 자체 완결이라 다른 파일을 하나도 참조하지 않는다.
+site/briefings/
+site/index.html
+site/mockup.html
