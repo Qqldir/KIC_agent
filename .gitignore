@@ -55,3 +55,7 @@ desktop.ini
 web/KIC CI_*.jpg
 web/*시그니춰*.ai
 web/*시그니춰*.jpg
+
+# Vercel 의존성·빌드 산출물 (#042). package.json 으로 다시 받는다.
+node_modules/
+.vercel/

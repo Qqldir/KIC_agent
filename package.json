@@ -1,0 +1,9 @@
+{
+  "name": "kic-regwatch-demo",
+  "private": true,
+  "type": "module",
+  "description": "KIC 규정 개정 영향 분석 에이전트 — 데모 화면과 결정 저장 API",
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  }
+}

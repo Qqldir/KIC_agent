@@ -88,7 +88,12 @@ def _impact(conn, f, names: dict) -> dict:
         chain = [f'{law_name} {law_unit}'.strip(), rel, '대응 내규 없음']
 
     law_q = ev.get('law') or []
+    # 재생해도 변하지 않는 키. 사람의 결정은 여기에 매단다 (#042).
+    import hashlib
+    raw = '|'.join((f['branch'] or '', f['reg_id'] or '', f['article_key'] or '',
+                    str(f['hang'] or 0), law_name, law_unit, f['relation_type'] or ''))
     return {
+        'key': hashlib.sha1(raw.encode('utf-8')).hexdigest()[:16],
         'verdict': VERDICT_KO.get(f['verdict'], f['verdict']),
         'rule': rule or '대응 내규 없음', 'art': f['article_key'] or '',
         'ver': '', 'rel': rel, 'path': ev.get('link_method', ''),

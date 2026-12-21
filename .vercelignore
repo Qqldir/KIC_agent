@@ -1,0 +1,12 @@
+# Vercel 은 화면(site/)과 API(api/)만 있으면 된다.
+# 수집·판정은 등록 IP를 가진 기계에서 돈다(법제처는 등록 IP에서만 응답한다, #034).
+# 이것을 빼지 않으면 원천 자료 수백 MB를 배포 때마다 내려받는다.
+data/
+analysis/
+kic_agent/
+scripts/
+tests/
+web/
+docs/
+*.md
+.github/

@@ -89,6 +89,21 @@ class Finding:
     # [법령 조문] → [KIC 조문] 두 마디뿐이라 `brief.path_of()` 가 필드에서 만들어 낸다.
     path: list[PathNode] = field(default_factory=list)
 
+    def key(self) -> str:
+        """**재생해도 변하지 않는 식별자** (#042).
+
+        사람의 결정(코멘트·검토 완료)을 `finding_id` 에 매달면 안 된다 — 재생할 때마다 그날
+        판정을 지우고 다시 넣으므로(#040 `_clear_day`) id 가 통째로 바뀐다. 결정이 전부
+        끊어진다. 그래서 **내용으로 만든 키**를 쓴다.
+
+        날짜를 넣지 않는 것이 중요하다: 같은 지적을 다른 날 다시 만나도 **같은 건**이다.
+        """
+        import hashlib
+        raw = '|'.join((self.branch, self.reg_id or '', self.article_key or '',
+                        str(self.hang or 0), self.law_name or '', self.law_unit or '',
+                        self.relation_type or ''))
+        return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:16]
+
     def as_row(self) -> dict:
         return {'branch': self.branch, 'reg_id': self.reg_id, 'article_key': self.article_key,
                 'hang': self.hang, 'verdict': self.verdict, 'relation_type': self.relation_type,

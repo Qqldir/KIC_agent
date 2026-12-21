@@ -479,6 +479,7 @@ td.act{white-space:nowrap}
     </div>
     <div class="chipdate" id="rundate">마지막 실행 2026-12-21 07:00</div>
     <div class="chipdate" id="datachip" title=""></div>
+    <div class="chipdate" id="savechip" title="서버에 결정을 저장할 수 있는 상태인지">읽기 전용</div>
   </header>
 
   <div class="wrap" id="view"></div>
@@ -718,6 +719,43 @@ const REVIEW   = ['전체','검토 필요','검토 완료'];
 const TYPES    = ['전체','제정','일부개정','타법개정'];
 
 const num = (v,d) => (v==null?d:v).toLocaleString('ko-KR');
+/* ═══════════════════════════════════════════════════════════════
+   결정 저장 (#042) — 서버가 있으면 진짜로 남긴다.
+   `/api/decisions` 가 있으면 쓰고, 없으면(GitHub Pages·파일 열기) 메모리로만 돈다.
+   그래서 **어디에 올려도 화면은 죽지 않는다.**
+   ═══════════════════════════════════════════════════════════════ */
+const API = '/api/decisions';
+let SAVED = [];          // 서버에서 읽어 온 결정
+let STORAGE = false;     // 서버 저장이 켜져 있나
+
+async function loadDecisions(){
+  try{
+    const r = await fetch(API, {headers:{'accept':'application/json'}});
+    if(!r.ok) return;
+    const j = await r.json();
+    STORAGE = !!j.storage; SAVED = j.rows || [];
+    if(STORAGE) markStorage();
+    render();
+  }catch(e){ /* 정적 호스팅이면 404 — 그대로 둔다 */ }
+}
+
+async function saveDecision(key, decision, note, title){
+  if(!STORAGE) return false;
+  try{
+    const r = await fetch(API, {method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({key, decision, note, title, who: ME.name})});
+    const j = await r.json();
+    if(j.saved && j.row){ SAVED.unshift(j.row); return true; }
+  }catch(e){ console.error(e); }
+  return false;
+}
+
+function markStorage(){
+  const el = document.getElementById('savechip');
+  if(el) el.innerHTML = '<b style="color:var(--green)">결정 저장 켜짐</b>';
+}
+function decisionsFor(key){ return SAVED.filter(d => d.finding_key === key); }
+
 /* 연결을 어떻게 찾았나 — 코드가 아니라 사람 말로 (#041) */
 const METHOD_KO = { manual:'담당자 등록', explicit:'인용 관계 기반', citation:'인용 관계 기반',
   semantic:'유사 문구 검색 기반', delegation:'법령 위임 관계 기반', term_drift:'용어 변경 추적' };
@@ -1023,22 +1061,29 @@ function viewLawDetail(){
   </div>`;
 }
 
-function saveDraft(id){
+async function saveDraft(id){
   const l=LAWS.find(x=>x.id===id); if(!l) return;
   const t=document.getElementById('cmt'); const txt=t?t.value.trim():'';
   logHist(l,'저장',txt||'(코멘트 없이 임시 저장)');
-  toast(txt ? '코멘트를 저장했습니다 (검토 상태는 그대로)' : '임시 저장했습니다 — 수정 현황에 남습니다');
+  const i=l.impacts[0]||{};
+  const ok = await saveDecision(i.key||l.id, '저장', txt, `${l.name} → ${i.rule||''} ${i.art||''}`.trim());
+  render();
+  toast(ok ? '서버에 저장했습니다 — 새로고침해도 남습니다'
+           : (txt ? '코멘트를 저장했습니다 (이 브라우저에만)' : '임시 저장했습니다 (이 브라우저에만)'));
 }
-function finishReview(id){
+async function finishReview(id){
   const l=LAWS.find(x=>x.id===id); if(!l) return;
   const t=document.getElementById('cmt'); const txt=t?t.value.trim():'';
   if(txt) l.comments.push({who:ME.name,role:ME.role,when:NOW,text:txt});
   l.review='검토 완료'; logHist(l,'검토 완료',txt||'(코멘트 없음)');
-  render(); toast('검토 완료로 바꿨습니다. 목록 태그가 함께 바뀝니다.');
+  const i=l.impacts[0]||{};
+  const ok = await saveDecision(i.key||l.id, '검토 완료', txt, `${l.name} → ${i.rule||''} ${i.art||''}`.trim());
+  render();
+  toast(ok ? '검토 완료를 서버에 기록했습니다' : '검토 완료로 바꿨습니다 (이 브라우저에만)');
 }
 function logHist(l,act,note){
   const i=l.impacts[0]||{};
-  HIST.unshift({when:NOW,lawId:l.id,law:l.name,art:(i.rule?i.rule+' '+i.art:'연결 조문 없음'),
+  SAVED.length||HIST_SAMPLE.unshift({when:NOW,lawId:l.id,law:l.name,art:(i.rule?i.rule+' '+i.art:'연결 조문 없음'),
     verdict:i.verdict||'—',act,who:ME.name,note});
 }
 
@@ -1223,13 +1268,22 @@ const HIST_SAMPLE=[
    act:'검토 완료',who:'박진서',note:'한글화 자구 정비'},
 ];
 /* 사람의 결정 기록. 아직 아무도 결정하지 않았으면 **빈 채로 둔다** — 지어내지 않는다. */
-const HIST = LIVE ? (D.hist||[]).map(h=>({when:h.decided_on, lawId:null, law:'', art:`${h.reg_id||''} ${h.article_key||''}`.trim(),
-  verdict:h.verdict||'—', act:h.decision, who:'', note:h.note||''})) : HIST_SAMPLE;
+/* 사람의 결정 기록.
+   ① 서버에 저장된 것이 있으면 그것 (진짜 기록)
+   ② 없고 실데이터면 **빈 채로 둔다** — 아직 아무도 결정하지 않았다는 뜻이다
+   ③ 표본 모드면 표본 */
+function histRows(){
+  if(SAVED.length) return SAVED.map(d=>({
+    when:(d.decided_at||'').replace('T',' ').slice(0,16), lawId:null, law:'',
+    art:d.title||d.finding_key, verdict:'—', act:d.decision, who:d.who||'', note:d.note||''}));
+  return LIVE ? [] : HIST_SAMPLE;
+}
 let histF='전체';
 function setHistF(v){ histF=v; render(); }
 function viewStatus(){
-  const rows=HIST.filter(h=>histF==='전체'||h.act===histF);
-  const saved=HIST.filter(h=>h.act==='저장').length, done=HIST.filter(h=>h.act==='검토 완료').length;
+  const H=histRows();
+  const rows=H.filter(h=>histF==='전체'||h.act===histF);
+  const saved=H.filter(h=>h.act==='저장').length, done=H.filter(h=>h.act==='검토 완료').length;
   const due=LAWS.filter(l=>l.review==='검토 필요'&&l.impacts[0]&&l.impacts[0].due!=='—').length;
   return `
   <div class="pagehd">
@@ -1237,7 +1291,7 @@ function viewStatus(){
       <p class="lead">지금까지 저장하거나 검토 완료한 건의 기록입니다. 줄을 누르면 해당 상세 페이지로 갑니다.</p></div>
   </div>
   <div class="kpis">
-    <div class="kpi k-grey"><div class="l"><i></i>전체 내역</div><div class="n">${HIST.length}<em>건</em></div>
+    <div class="kpi k-grey"><div class="l"><i></i>전체 내역</div><div class="n">${H.length}<em>건</em></div>
       <div class="d">저장 + 검토 완료</div></div>
     <div class="kpi k-amber"><div class="l"><i></i>저장만 된 건</div><div class="n">${saved}<em>건</em></div>
       <div class="d">검토 상태는 '검토 필요'</div></div>
@@ -1250,7 +1304,7 @@ function viewStatus(){
     <div class="fgroup"><label>처리 구분</label><div class="opts">
       ${['전체','저장','검토 완료'].map(o=>`<button aria-pressed="${histF===o}" onclick="setHistF('${o}')">${o}</button>`).join('')}
     </div></div>
-    <span class="fcount">${rows.length} / ${HIST.length}건</span>
+    <span class="fcount">${rows.length} / ${H.length}건</span>
   </div>
   <div class="tablecard hist"><div class="tw"><table>
     <thead><tr><th>처리 시각</th><th style="min-width:200px">법령</th><th style="min-width:180px">내규 조문</th>
@@ -2046,6 +2100,7 @@ document.getElementById('q').addEventListener('keydown',e=>{
     el.title='빌드 없이 파일을 바로 열었습니다. 실제 값은 site/app/ 에서 봅니다.'; } })();
 
 go('home');
+loadDecisions();
 </script>
 </body>
 </html>
