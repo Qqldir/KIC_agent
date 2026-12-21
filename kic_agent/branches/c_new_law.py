@@ -216,7 +216,7 @@ def stage1(day: str, verbose: bool = True) -> list[Stage1Result]:
     out.sort(key=lambda s: -s.score)
     if verbose:
         passed = sum(1 for s in out if s.passed)
-        print(f'[1단계] {day} 본문 {len(out)}건 중 통과 {passed}건 '
+        config.say(f'[1단계] {day} 본문 {len(out)}건 중 통과 {passed}건 '
               f'(문턱 {rules()["threshold"]})')
     return out
 
@@ -285,7 +285,7 @@ def stage2(result: Stage1Result, as_of: str, topk: int = 3,
                 **common))
     if verbose:
         need = sum(1 for f in out if f.verdict == 'new_article_needed')
-        print(f'  [2단계] {result.law_name}: 기관 의무 조문 {len(duties)}개 '
+        config.say(f'  [2단계] {result.law_name}: 기관 의무 조문 {len(duties)}개 '
               f'-> 신설 필요 {need}건 / 연결 후보 {len(out) - need}건')
     return out
 
@@ -328,7 +328,7 @@ def run_day(day: str, topk: int = 3, verbose: bool = True,
             continue
         if result.law_id in known:
             if verbose:
-                print(f'  [갈래 A로] {result.law_name} — 이미 연결 DB에 있는 법령이다')
+                config.say(f'  [갈래 A로] {result.law_name} — 이미 연결 DB에 있는 법령이다')
             continue
         findings += stage2(result, day, topk, verbose)
     return results, aggregate(findings) if group else findings
@@ -345,11 +345,11 @@ if __name__ == '__main__':
         sys.exit('사용: python -m kic_agent.branches.c_new_law <YYYY-MM-DD>')
     day = sys.argv[1]
     results, findings = run_day(day)
-    print('\n── 1단계 상위 12건 ──')
+    config.say('\n── 1단계 상위 12건 ──')
     for r in results[:12]:
-        print('  ' + r.line())
-    print(f'\n── 2단계 판정 {len(findings)}건 ──')
+        config.say('  ' + r.line())
+    config.say(f'\n── 2단계 판정 {len(findings)}건 ──')
     for f in findings:
         head = f'{f.reg_id} {f.article_key}' if f.reg_id else '(신설)'
-        print(f'  [{f.verdict}] {head} <- {f.law_name} {f.law_unit}')
-        print(f'      {f.rationale[:160]}')
+        config.say(f'  [{f.verdict}] {head} <- {f.law_name} {f.law_unit}')
+        config.say(f'      {f.rationale[:160]}')

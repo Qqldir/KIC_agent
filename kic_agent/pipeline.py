@@ -136,11 +136,11 @@ def run_range(start: str, end: str, conn: sqlite3.Connection | None = None,
             if verbose:
                 detected = changes.promulgated_on(day, law_names)
                 if detected or got:
-                    print(f'[{day}] 공포 {len(detected)}건 / 판정 {len(got)}건')
+                    config.say(f'[{day}] 공포 {len(detected)}건 / 판정 {len(got)}건')
                     for c in detected:
-                        print(f'    · {c.summary()}')
+                        config.say(f'    · {c.summary()}')
                     for f in got:
-                        print(f'    → {f.reg_id} {f.article_key} {f.verdict} '
+                        config.say(f'    → {f.reg_id} {f.article_key} {f.verdict} '
                               f'({f.relation_type}, {f.law_name} {f.law_unit})')
             out += got
         return out
@@ -211,12 +211,12 @@ if __name__ == '__main__':
     if not config.DB_PATH.exists():
         sys.exit(f'{config.DB_PATH} 가 없다. 먼저: python -m kic_agent.store.build --reset')
     found = run_range(args[0], args[1], save=save, verbose=True)
-    print(f'\n판정 {len(found)}건')
+    config.say(f'\n판정 {len(found)}건')
     for verdict in ('needs_change', 'no_impact', 'needs_review'):
         rows = [f for f in found if f.verdict == verdict]
         if rows:
-            print(f'  {verdict}: {len(rows)}건')
+            config.say(f'  {verdict}: {len(rows)}건')
             for f in rows:
-                print(f'    {f.reg_id} {f.article_key} <- {f.law_name} {f.law_unit} '
+                config.say(f'    {f.reg_id} {f.article_key} <- {f.law_name} {f.law_unit} '
                       f'({f.relation_type}/{f.link_method}, 기한 {f.due_date})')
-                print(f'      {f.rationale}')
+                config.say(f'      {f.rationale}')

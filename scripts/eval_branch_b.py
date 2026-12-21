@@ -161,8 +161,8 @@ def main():
     lines = lines[:2] + ['## 요약', ''] + summary + [''] + lines[2:]
     path = config.ANALYSIS / 'branch_b_eval.md'
     path.write_text('\n'.join(lines), encoding='utf-8')
-    print('\n'.join(summary))
-    print(f'-> {path}')
+    config.say('\n'.join(summary))
+    config.say(f'-> {path}')
 
 
 if __name__ == '__main__':

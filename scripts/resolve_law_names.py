@@ -30,7 +30,7 @@ def lookup(name):
         try:
             text = F.call('lawSearch.do', **params)
         except Exception as e:
-            print(f'    호출 실패: {e}')
+            config.say(f'    호출 실패: {e}')
             continue
         if F.auth_error(text):
             raise RuntimeError('인증/미신청 오류 — 이 PC의 IP 등록을 확인하세요.')
@@ -62,7 +62,7 @@ def main():
         row = lookup(name)
         if not row:
             missing.append(name)
-            print(f'  ✗ {name}')
+            config.say(f'  ✗ {name}')
             continue
         pool['laws'][name] = {
             'law_id': str(row['법령ID']),
@@ -71,16 +71,16 @@ def main():
             'short_name': (row.get('법령약칭명') or '').strip(),
             'resolved_on': today,
         }
-        print(f'  ✓ {name} -> 법령ID {row["법령ID"]} / {row.get("법령구분명")} / {row.get("소관부처명")}'
+        config.say(f'  ✓ {name} -> 법령ID {row["법령ID"]} / {row.get("법령구분명")} / {row.get("소관부처명")}'
               + (f' / 약칭 {row["법령약칭명"]}' if (row.get('법령약칭명') or '').strip() else ''))
         time.sleep(0.3)
 
     config.LAW_POOL.write_text(json.dumps(pool, ensure_ascii=False, indent=2) + '\n',
                               encoding='utf-8')
     found = sum(1 for v in pool['laws'].values() if (v or {}).get('law_id'))
-    print(f'\n{found}/{len(pool["laws"])}개 해결 -> {config.LAW_POOL}')
+    config.say(f'\n{found}/{len(pool["laws"])}개 해결 -> {config.LAW_POOL}')
     if missing:
-        print('못 찾음: ' + ', '.join(missing))
+        config.say('못 찾음: ' + ', '.join(missing))
 
     if '--db' in sys.argv:
         from kic_agent.store import db
@@ -92,7 +92,7 @@ def main():
                 [(v['law_id'], name, v.get('short_name'), v.get('ministry'), v.get('kind'))
                  for name, v in pool['laws'].items() if (v or {}).get('law_id')])
             conn.commit()
-            print(f'laws 표: {conn.execute("SELECT count(*) FROM laws").fetchone()[0]}건')
+            config.say(f'laws 표: {conn.execute("SELECT count(*) FROM laws").fetchone()[0]}건')
 
 
 if __name__ == '__main__':

@@ -254,8 +254,8 @@ def counts(conn: sqlite3.Connection) -> dict[str, int]:
 if __name__ == '__main__':
     if '--reset' in sys.argv and config.DB_PATH.exists():
         config.DB_PATH.unlink()
-        print(f'지웠다: {config.DB_PATH}')
+        config.say(f'지웠다: {config.DB_PATH}')
     with connect() as c:
         init_schema(c)
         load_regulations(c)
-        print(f'{config.DB_PATH} 준비 완료: {counts(c)}')
+        config.say(f'{config.DB_PATH} 준비 완료: {counts(c)}')

@@ -404,7 +404,7 @@ if __name__ == '__main__':
         cits = extract_regulation(pdf, reg_id)
         total += len(cits)
         auto = sum(1 for c in cits if c.status == 'auto_confirmed')
-        print(f'{reg_id:28s} {ver}  인용 {len(cits):3d}개 (자동확정 {auto}, 후보 {len(cits) - auto})')
+        config.say(f'{reg_id:28s} {ver}  인용 {len(cits):3d}개 (자동확정 {auto}, 후보 {len(cits) - auto})')
         if conn:
             parsed = parse(pdf)
             conn.execute('INSERT OR REPLACE INTO reg_versions '
@@ -428,7 +428,7 @@ if __name__ == '__main__':
                             evidence_reg=c.evidence_reg, confidence=c.confidence,
                             note=f'via={c.via}; raw={c.raw_name}')
             conn.commit()
-    print(f'합계 {total}개')
+    config.say(f'합계 {total}개')
     if conn:
-        print(db.counts(conn))
+        config.say(db.counts(conn))
         conn.close()

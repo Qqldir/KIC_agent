@@ -31,6 +31,7 @@ import sqlite3
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
+from . import config
 from .branches.a_law_change import Finding
 from .parse import law_json
 
@@ -240,15 +241,15 @@ if __name__ == '__main__':
         found = run_range(start, end, conn=conn)
         rep = Report()
         out = run_range(start, end, conn=conn, verify_evidence=True, report=rep)
-        print(f'{start} ~ {end}')
-        print(rep.summary())
+        config.say(f'{start} ~ {end}')
+        config.say(rep.summary())
         for verdict in ('needs_change', 'standard_gap', 'no_impact', 'needs_review'):
             before = len([f for f in found if f.verdict == verdict])
             after = len([f for f in out if f.verdict == verdict])
             if before or after:
                 mark = '' if before == after else f'  ({before - after:+d} 변화)'
-                print(f'  {verdict:<20} {before} -> {after}{mark}')
+                config.say(f'  {verdict:<20} {before} -> {after}{mark}')
         if rep.examples:
-            print('\n원문에서 확인되지 않은 근거 (최대 10개)')
+            config.say('\n원문에서 확인되지 않은 근거 (최대 10개)')
             for e in rep.examples:
-                print(f'  · {e}')
+                config.say(f'  · {e}')

@@ -237,11 +237,11 @@ def build_all(conn: sqlite3.Connection, semantic_links: bool = True,
 if __name__ == '__main__':
     if '--reset' in sys.argv and config.DB_PATH.exists():
         config.DB_PATH.unlink()
-        print(f'지웠다: {config.DB_PATH}')
+        config.say(f'지웠다: {config.DB_PATH}')
     with db.connect() as c:
         for step, n in build_all(c, semantic_links='--no-semantic' not in sys.argv,
                                  delegation_edges='--edges' in sys.argv).items():
-            print(f'  {step:18s} {n}')
-        print(f'\n{config.DB_PATH}')
+            config.say(f'  {step:18s} {n}')
+        config.say(f'\n{config.DB_PATH}')
         for table, n in db.counts(c).items():
-            print(f'  {table:14s} {n}')
+            config.say(f'  {table:14s} {n}')

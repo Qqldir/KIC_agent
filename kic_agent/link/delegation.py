@@ -139,10 +139,10 @@ def load_edges(conn: sqlite3.Connection, verbose: bool = True) -> int:
             kinds = {}
             for e in edges:
                 kinds[e.kind] = kinds.get(e.kind, 0) + 1
-            print(f'  {row["name"]:34s} 간선 {len(edges):4d}개 (새로 {added:4d}) {kinds}')
+            config.say(f'  {row["name"]:34s} 간선 {len(edges):4d}개 (새로 {added:4d}) {kinds}')
     conn.commit()
     if verbose and failed:
-        print(f'  받지 못한 법령 {len(failed)}개: {", ".join(failed)}')
+        config.say(f'  받지 못한 법령 {len(failed)}개: {", ".join(failed)}')
     return total
 
 
@@ -258,16 +258,16 @@ def affected_kic(conn: sqlite3.Connection, law_id: str, jo: int | None,
 def report(conn: sqlite3.Connection) -> None:
     """간선 통계와, 전파로 **새로 잡히는** KIC 조문 수를 센다."""
     total = conn.execute('SELECT count(*) FROM law_edges').fetchone()[0]
-    print(f'law_edges {total}개')
-    print('  위임구분별: ' + ', '.join(
+    config.say(f'law_edges {total}개')
+    config.say('  위임구분별: ' + ', '.join(
         f'{r[0]}={r[1]}' for r in conn.execute(
             'SELECT kind, count(*) FROM law_edges GROUP BY 1 ORDER BY 2 DESC')))
-    print('  대상 종류별: ' + ', '.join(
+    config.say('  대상 종류별: ' + ', '.join(
         f'{r[0]}={r[1]}' for r in conn.execute(
             'SELECT dst_kind, count(*) FROM law_edges GROUP BY 1')))
     resolved = conn.execute(
         'SELECT sum(dst_law_id IS NOT NULL), count(*) FROM law_edges').fetchone()
-    print(f'  대상 법령ID 해결: {resolved[0]}/{resolved[1]}')
+    config.say(f'  대상 법령ID 해결: {resolved[0]}/{resolved[1]}')
 
     # 위임을 받은 하위 법령 조문이 바뀌면 어느 KIC 조문이 간접으로 영향받나.
     # 출발점은 '연결 DB가 가리키는 법령 조문에 위임한 모법 조문'이 아니라, 거꾸로
@@ -283,16 +283,16 @@ def report(conn: sqlite3.Connection) -> None:
         f'  AND e.dst_law_id IS NOT NULL AND e.dst_jo IS NOT NULL '
         f'  AND NOT (e.src_law_id = e.dst_law_id AND e.src_jo = e.dst_jo)',
         DELEGATION_KINDS).fetchall()
-    print(f'\n연결 DB의 법령 조문 {len(targets)}개가 위임한 하위 법령 조문: {len(downstream)}개')
+    config.say(f'\n연결 DB의 법령 조문 {len(targets)}개가 위임한 하위 법령 조문: {len(downstream)}개')
     rows, articles = [], set()
     for row in downstream:
         got = affected_kic(conn, row['dst_law_id'], row['dst_jo'])
         rows += got
         articles |= {(g['reg_id'], g['article_key']) for g in got}
-    print(f'그 하위 조문이 바뀔 때 간접 영향 경로 {len(rows)}건 '
+    config.say(f'그 하위 조문이 바뀔 때 간접 영향 경로 {len(rows)}건 '
           f'-> 서로 다른 KIC 조문 {len(articles)}개')
     for g in rows[:10]:
-        print(f'  {g["reg_id"]} {g["article_key"]} <- {g["via_law"]} 제{g["via_jo"]}조 '
+        config.say(f'  {g["reg_id"]} {g["article_key"]} <- {g["via_law"]} 제{g["via_jo"]}조 '
               f'({g["hops"]}홉: {g["path"]})')
 
 
@@ -301,7 +301,7 @@ if __name__ == '__main__':
     with db.connect() as conn:
         db.init_schema(conn)
         if '--report' not in sys.argv:
-            print('■ 위임 간선 적재 (법령 하나당 API 1회)')
+            config.say('■ 위임 간선 적재 (법령 하나당 API 1회)')
             n = load_edges(conn)
-            print(f'새로 {n}개 추가')
+            config.say(f'새로 {n}개 추가')
         report(conn)

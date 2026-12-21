@@ -541,9 +541,9 @@ if __name__ == '__main__':
             flagged = [f for f in found if f.verdict != 'no_impact']
             if not flagged and '--all' in sys.argv:
                 continue
-            print(f'\n■ {config.REGULATIONS[reg_id]["name"]} {version}판 — '
+            config.say(f'\n■ {config.REGULATIONS[reg_id]["name"]} {version}판 — '
                   f'점검 {len(found)}건 / 지적 {len(flagged)}건')
             for f in flagged:
                 head = f.article_key or '(신설 필요)'
-                print(f'  [{f.verdict}] {head} ↔ {f.law_name} {f.law_unit}')
-                print(f'      {f.rationale[:190]}')
+                config.say(f'  [{f.verdict}] {head} ↔ {f.law_name} {f.law_unit}')
+                config.say(f'      {f.rationale[:190]}')

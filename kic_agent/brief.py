@@ -478,10 +478,10 @@ if __name__ == '__main__':
                 continue
             written += 1
             c = brief.counts()
-            print(f'[{day}] 감지 {c["감지"]} / 수정 필요 등 {c["수정 필요 등"]} / '
+            config.say(f'[{day}] 감지 {c["감지"]} / 수정 필요 등 {c["수정 필요 등"]} / '
                   f'영향 없음 {c["영향 없음"]} / 확인 필요 {c["확인 필요"]}')
             for f in brief.actions:
-                print(f'    → [{flow_of(f)}] {title_of(f)} '
+                config.say(f'    → [{flow_of(f)}] {title_of(f)} '
                       f'{VERDICT_LABEL.get(f.verdict, f.verdict)} '
                       f'(기한 {f.due_date or "미정"}, 담당 {routing_of(f.reg_id)})')
-        print(f'\n브리핑 {written}건 → {config.BRIEFINGS}')
+        config.say(f'\n브리핑 {written}건 → {config.BRIEFINGS}')

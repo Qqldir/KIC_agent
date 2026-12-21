@@ -121,6 +121,33 @@ def _env_file() -> dict[str, str]:
     return out
 
 
+def say(*parts: object, sep: str = ' ') -> None:
+    """콘솔에 찍는다. **못 찍는 글자 하나 때문에 프로그램이 죽지 않게 한다** (#037).
+
+    Windows 콘솔 기본 코드페이지(cp949)가 못 찍는 글자를 만나면 `UnicodeEncodeError` 를
+    **예외로 올린다**. 긴 작업 중이면 거기서 통째로 멈춘다.
+
+    **어떤 글자가 죽는지 재 봤다** (추측하면 틀린다 — #037에서 실제로 틀렸다):
+      죽는다: `—`(em dash U+2014) · `–`(en dash) · `✓` · `✗` · `✅` · `❌`
+      멀쩡하다: `→` `←` `↔` `■` `·` `─` `※` — cp949 확장 영역에 들어 있다
+    즉 한글 문서에서 가장 흔한 **em dash 가 바로 그 글자**다.
+
+    이 함정에 세 번 물렸다:
+      #034 `scripts/daily.py` — 매일 스케줄러에서 아무 기록 없는 실패가 될 뻔했다
+      #037 `kic_agent.brief` CLI — **12년 브리핑 재생성이 2021-05-18에서 조용히 끊겼다.**
+           em dash 는 #034에서 내가 넣은 제목('… — 대응 내규 없음')에서 왔고, 처음에는
+           이것을 **타임아웃으로 오진**했다(둘 다 같은 날짜에서 멈춘 것을 보고서야 알았다)
+    그래서 `print` 를 직접 쓰지 말고 이것을 쓴다. 파일 출력은 항상 UTF-8 이라 영향이 없다.
+    """
+    msg = sep.join(str(p) for p in parts)
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        import sys
+        enc = sys.stdout.encoding or 'utf-8'
+        print(msg.encode(enc, 'replace').decode(enc, 'replace'))
+
+
 def env(name: str, default: str | None = None) -> str | None:
     """`.env` 우선, 없으면 프로세스 환경 변수. 값은 로그에 쓰지 않는다."""
     return _env_file().get(name) or os.environ.get(name) or default

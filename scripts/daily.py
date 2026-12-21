@@ -38,10 +38,10 @@ LOG = config.ANALYSIS / 'daily.log'
 def log(msg: str) -> None:
     """화면과 로그 파일에 같이 남긴다. 스케줄러로 돌면 화면이 없으므로 파일이 유일한 기록이다.
 
-    **화면 출력이 죽어도 로그는 남겨야 한다.** Windows 콘솔 기본 코드페이지(cp949)는 `—`·`→`
-    같은 글자를 못 찍어 `UnicodeEncodeError` 로 스크립트가 통째로 죽는다 — 매일 도는
+    **화면 출력이 죽어도 로그는 남겨야 한다.** Windows 콘솔 기본 코드페이지(cp949)는
+    `—`(em dash)를 못 찍어 `UnicodeEncodeError` 로 스크립트가 통째로 죽는다 — 매일 도는
     스케줄러에서 이건 '조용한 실패'가 된다. 파일은 UTF-8로 먼저 쓰고, 화면은 못 찍는 글자를
-    바꿔서라도 찍는다.
+    바꿔서라도 찍는다. (`→`·`■` 는 cp949에 있어 멀쩡하다 — 죽는 것은 em dash 쪽이다, #037)
     """
     line = f'[{datetime.now():%Y-%m-%d %H:%M:%S}] {msg}'
     LOG.parent.mkdir(parents=True, exist_ok=True)
