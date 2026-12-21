@@ -1,14 +1,26 @@
-# KIC 규정 개정 영향 분석 에이전트 — 의존성 (계획서 §2: 최소로 유지)
-# Python 3.10+ (개발은 3.12.4)
+# KIC 규정 개정 영향 분석 에이전트 — 의존성
+#
+# 아래 셋이면 수집·분석·브리핑·테스트가 모두 돕니다. 의존성을 최소로 유지합니다.
+# Python 3.10+ (개발·검증은 3.12.4)
 
-# KIC 내규 PDF 읽기. 글자 좌표로 줄을 조립한다 (kic_agent/parse/regulation_pdf.py, #010).
-# poppler `pdftotext -bbox-layout` 백엔드도 남아 있지만 Windows에는 poppler가 없다.
+# KIC 내규 PDF 파싱. 2단 편집 PDF는 글자 좌표로 줄을 조립합니다.
 pymupdf>=1.24
 
-# 키워드 검색 (계획서 §4.6 BM25). 임베딩·LLM 공급자는 아직 미정 — 사용자가 고른다.
+# 키워드 검색 (문자 3-gram BM25)
 rank-bm25>=0.2.2
 
 # 테스트
 pytest>=8.0
 
-# 그 외는 표준 라이브러리만 쓴다 (sqlite3, urllib, difflib, csv, json, re).
+# 그 외 핵심 경로는 표준 라이브러리만 사용합니다 (sqlite3, urllib, difflib, csv, json, re).
+#
+# ── 선택 ────────────────────────────────────────────────────────────────
+# 아래는 비교 실험·평가 스크립트에서만 쓰며, 모두 지연 임포트라 설치하지 않아도
+# 본 파이프라인은 그대로 동작합니다.
+#
+#   임베딩 검색 비교 (kic_agent/link/semantic.py)
+#     torch, transformers, numpy, kiwipiepy
+#   LLM 판정기 비교 (kic_agent/llm.py)
+#     anthropic 또는 openai 또는 google-genai
+#   화면용 글꼴 서브셋 (scripts/subset_font.py)
+#     fonttools

@@ -67,3 +67,9 @@ node_modules/
 .env*.local
 
 .env*
+
+# 실행 로그·중간 산출 (#046). 돌리면 다시 생긴다.
+#   analysis/watch.json 은 **다음 수집 시작점**이라 커밋한다.
+analysis/check.log
+analysis/watch.stdout.log
+analysis/watch_hits.json
