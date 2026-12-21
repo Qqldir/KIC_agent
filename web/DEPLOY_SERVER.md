@@ -27,17 +27,27 @@
 그래서 서버는 **사람이 결정하는 층만** 맡는다. 그게 지금 없던 유일한 것이기도 하다 —
 저장·검토 완료가 메모리에만 남아 새로고침하면 사라졌다.
 
-## 1. 배포 (웹에서, 약 10분)
+## 1. 배포 — **완료** (2026-12-21)
 
-CLI 설치 없이 된다.
+# https://kic-regwatch.vercel.app/app/
 
-1. <https://vercel.com> 가입·로그인 (GitHub 계정으로)
-2. **Add New → Project → Import Git Repository** 에서 `Qqldir/KIC_agent` 선택
-3. 설정은 **그대로 둔다** — `vercel.json` 이 이미 지정한다
-   (Output Directory `site`, Build Command 없음, `api/` 는 자동으로 함수가 된다)
-4. **Deploy**
+| | |
+| --- | --- |
+| 계정 | `qqldir` |
+| 프로젝트 | `kic-regwatch` |
+| 화면 | `/` 대시보드 · `/app/` 운영 화면 (실데이터) · `/briefings/` |
+| API | `/api/decisions` — **함수가 실제로 돈다** |
+| 확인 | 배포본이 로컬 `site/` 와 **바이트 단위로 동일**, 외부 요청 0건 |
 
-여기까지면 화면이 뜬다. 다만 아직 **읽기 전용**이다(상단에 `읽기 전용` 칩).
+다시 올리려면 (이 PC에서):
+
+```bash
+npx vercel deploy --prod --yes
+```
+
+푸시로 자동 배포하려면 `npx vercel git connect` 를 한 번 해 둔다.
+
+> 지금은 아직 **읽기 전용**이다(상단에 `읽기 전용` 칩). 아래 2번을 해야 결정이 저장된다.
 
 ## 2. 결정 저장 켜기 (약 5분)
 

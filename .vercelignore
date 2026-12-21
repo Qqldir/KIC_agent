@@ -10,3 +10,6 @@ web/
 docs/
 *.md
 .github/
+
+# Vercel 이 Python 프로젝트로 오인하지 않게 (API 는 Node 다)
+requirements.txt

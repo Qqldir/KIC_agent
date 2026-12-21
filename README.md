@@ -3,8 +3,10 @@
 상위 법령이 바뀌면 **어느 KIC 내규 조문이 영향을 받는지**를 매일 자동으로 찾아내고, 수정안 초안과
 **근거 원문**까지 붙여 담당자에게 넘기는 에이전트.
 
-> ### 데모 👉 **https://qqldir.github.io/KIC_agent/**
-> 2015~2026년 12년치를 과거 날짜로 재생한 실제 결과입니다. 외부 요청 없이 열립니다.
+> ### 데모 👉 **https://kic-regwatch.vercel.app/app/**
+> 담당자가 실제로 쓰는 운영 화면입니다. 2015~2026년 12년치를 과거 날짜로 재생한 **실제 DB 값**으로 돕니다.
+>
+> 읽기 전용 정적판(안전망): <https://qqldir.github.io/KIC_agent/>
 
 국부펀드 KIC AI 에이전트 공모전(데이콘·DAKER) 출품작 · 2인 팀(컴퓨터학과 + 경제 전공)
 
@@ -83,7 +85,8 @@ scripts/          실행 진입점 (daily.py · build_site.py) 과 재현용 분
 tests/            pytest 164건
 data/             원천 자료 (법령 JSON · 내규 PDF · 이사회 회의록)
 analysis/         분석 결과물 · 일일 브리핑 · 개발 보고서
-site/             데모 사이트 (GitHub Pages 가 게시)
+site/             데모 사이트 (GitHub Pages · Vercel 둘 다 여기서 게시)
+api/              결정 저장 API (Vercel 서버리스 함수)
 ```
 
 ## 읽을 것
@@ -91,7 +94,8 @@ site/             데모 사이트 (GitHub Pages 가 게시)
 | | |
 | --- | --- |
 | [**analysis/project_report.md**](analysis/project_report.md) | 개발 보고서 — 타임라인 · 선택의 이유 · 기술 상세 · 한계 |
-| [**DEVLOG.md**](DEVLOG.md) | 작업 기록 #000~#038. **틀렸던 것과 어떻게 고쳤는지**를 그대로 남겼다 |
+| [**DEVLOG.md**](DEVLOG.md) | 작업 기록 #000~#042. **틀렸던 것과 어떻게 고쳤는지**를 그대로 남겼다 |
+| [web/DEPLOY_SERVER.md](web/DEPLOY_SERVER.md) | 서버 배포 — 무엇이 서버로 가고 무엇이 안 가나 |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | 모듈 명세 · 완료 기준 · 정답 사례 |
 | [TODO.md](TODO.md) | 남은 일과 **안 하기로 한 것** |
 | [web/README.md](web/README.md) | 화면 설계 (권한 · 코멘트 · 메일 시나리오) |
@@ -112,6 +116,8 @@ site/             데모 사이트 (GitHub Pages 가 게시)
   경제 전공 팀원의 판단이 들어가야 지표가 섭니다.
 - **위임 사슬 경로는 12년 재생에서 한 번도 걸리지 않았습니다** — 그림은 맞게 그려지지만
   재생으로 검증된 사례가 0건입니다.
-- 사이트는 **읽기 전용**입니다. 코멘트·승인·메일은 설계와 목업에만 있습니다.
+- **로그인이 없습니다.** 결정은 서버에 남지만 작성자가 고정이고 누구나 남길 수 있습니다.
+  실제로 쓰려면 메일 기반 권한(`web/README.md` M1~M5)이 필요합니다.
+- 결정이 남아도 **내규 문안을 실제로 고치지는 않습니다.** 채택은 사람의 일입니다.
 
 전체 한계는 [보고서 §14](analysis/project_report.md)에 있습니다.
